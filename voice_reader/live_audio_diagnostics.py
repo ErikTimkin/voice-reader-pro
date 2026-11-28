@@ -277,7 +277,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
 
     @staticmethod
     def _cable_endpoint_stem(name: str, direction: str) -> str | None:
-        match = re.search(r"\\b" + re.escape(direction) + r"\\b", name, flags=re.IGNORECASE)
+        match = re.search(r"\b" + re.escape(direction) + r"\b", name, flags=re.IGNORECASE)
         if not match:
             return None
         return name[:match.start()].lower().strip(" -_()")
