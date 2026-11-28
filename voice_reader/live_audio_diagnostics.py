@@ -1,6 +1,6 @@
 """Runtime diagnostics and safer device routing for the independent live voice mode.
 
-The DSP implementation remains in :mod:\`voice_reader.live_audio\`. This module
+The DSP implementation remains in :mod:`voice_reader.live_audio`. This module
 adds device/host-API validation, common sample-rate negotiation, callback meters
 and an optional VB-CABLE read-back stream. The read-back meter observes the
 paired CABLE Output capture endpoint; it does not claim that Discord itself has
