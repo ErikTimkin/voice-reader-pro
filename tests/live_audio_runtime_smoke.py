@@ -18,6 +18,7 @@ from voice_reader.live_audio import PRESETS
 from voice_reader.live_audio_diagnostics import (
     DiagnosticLiveVoiceEngine,
     candidate_sample_rates,
+    callback_startup_timed_out,
     choose_common_sample_rate,
     list_diagnostic_audio_devices,
 )
@@ -79,6 +80,14 @@ class FakeDeviceBackend:
 
     def query_hostapis(self):
         return [{"name": "Windows WASAPI"}]
+
+
+def test_callback_startup_timeout():
+    assert callback_startup_timed_out(None, 100.0) is False
+    assert callback_startup_timed_out(10.0, 14.99) is False
+    assert callback_startup_timed_out(10.0, 15.0) is True
+    assert callback_startup_timed_out(10.0, 16.0) is True
+    assert callback_startup_timed_out(20.0, 19.0) is False
 
 
 def test_sample_rate_candidates():
@@ -254,6 +263,7 @@ def test_matching_of_multiple_virtual_cables():
 
 
 def main():
+    test_callback_startup_timeout()
     test_sample_rate_candidates()
     test_device_metadata()
     test_callback_telemetry_and_cable_readback()
