@@ -485,6 +485,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
             "VOICE READER PRO — LIVE AUDIO DIAGNOSTIC REPORT",
             f"Running: {data['running']}",
             f"Sample rate: {data['sample_rate']} Hz",
+            f"DSP preset: {self.preset}",
             f"Input: {input_device.get('name', 'not selected')} "
             f"(index={input_device.get('index')}, API={input_device.get('hostapi_name')})",
             f"Output: {output_device.get('name', 'not selected')} "
@@ -500,6 +501,8 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
             f"VB-CABLE capture RMS/Peak: {data['cable_rms']:.6f}/{data['cable_peak']:.6f}",
             f"DSP processing ms avg/p95/last: {data['processing_ms_avg']:.3f}/"
             f"{data['processing_ms_p95']:.3f}/{data['last_callback_ms']:.3f}",
+            f"PortAudio stream latency (input/output): {data['stream_latency']}",
+            f"PortAudio stream CPU load: {data['stream_cpu_load']}",
             f"PortAudio status: {data['last_status']}",
             f"Last callback error: {data['last_error']}",
             "",
