@@ -352,7 +352,9 @@ class LiveVoiceApp:
         self.stats.set(
             f"Частота: {data['sample_rate']} Hz · Callback: {data['callback_count']} · "
             f"Ошибки: {data['callback_errors']} · Input overflow: {data['input_overflows']} · "
-            f"Output underflow: {data['output_underflows']} · DSP p95: {data['processing_ms_p95']:.2f} мс"
+            f"Output underflow: {data['output_underflows']} · "
+            f"DSP p95: {data['processing_ms_p95']:.2f} мс · "
+            f"PA CPU: {data['stream_cpu_load'] if data['stream_cpu_load'] is not None else '—'}"
         )
         input_device = data["input_device"]
         output_device = data["output_device"]
