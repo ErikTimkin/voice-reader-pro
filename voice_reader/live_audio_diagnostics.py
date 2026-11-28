@@ -398,10 +398,11 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
                     )
                 except Exception as exc:
                     self._cable_monitor_error = f"{type(exc).__name__}: {exc}"
-                    try:
-                        monitor.close()
-                    except Exception:
-                        pass
+                    if monitor is not None:
+                        try:
+                            monitor.close()
+                        except Exception:
+                            pass
                     self._append_event(
                         f"Монитор VB-CABLE недоступен; передача до устройства не подтверждается: "
                         f"{self._cable_monitor_error}"
@@ -428,12 +429,20 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
                         monitor.close()
                     except Exception:
                         pass
-            super().stop()
+            try:
+                super().stop()
+            except Exception as exc:
+                self._append_event(f"Ошибка остановки основного аудиопотока: {exc}")
             self._append_event("Аудиопотоки остановлены.")
 
     def close(self) -> None:
+        # LiveVoiceEngine.close() would dispatch self.stop() a second time.
+        # Stop exactly once, then release the base DSP resources.
         self.stop()
-        super().close()
+        with self._lock:
+            self._board = None
+            self._pitch_shifter = None
+            self._np = None
 
     def diagnostics(self) -> dict[str, Any]:
         with self._metrics_lock:
