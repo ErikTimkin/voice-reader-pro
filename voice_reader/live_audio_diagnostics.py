@@ -8,6 +8,7 @@ selected or received the microphone.
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections import deque
@@ -274,19 +275,35 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
         if first_signal:
             self._append_event("Обнаружен сигнал на парном входе CABLE Output.")
 
+    @staticmethod
+    def _cable_endpoint_stem(name: str, direction: str) -> str | None:
+        match = re.search(r"\\b" + re.escape(direction) + r"\\b", name, flags=re.IGNORECASE)
+        if not match:
+            return None
+        return name[:match.start()].lower().strip(" -_()")
+
     def _find_paired_cable_capture(
         self, devices: list[dict[str, Any]], output_info: dict[str, Any]
     ) -> dict[str, Any] | None:
-        output_name = str(output_info.get("name", "")).lower()
-        if "cable input" not in output_name and "vb-audio" not in output_name:
+        output_name = str(output_info.get("name", ""))
+        output_lower = output_name.lower()
+        if ("cable" not in output_lower and "vb-audio" not in output_lower) or "input" not in output_lower:
             return None
         hostapi = _safe_int(output_info.get("hostapi"), -1)
-        candidates = [
-            device for device in devices
-            if device.get("inputs", 0) > 0
-            and _safe_int(device.get("hostapi"), -2) == hostapi
-            and "cable output" in str(device.get("name", "")).lower()
-        ]
+        output_stem = self._cable_endpoint_stem(output_name, "input")
+        candidates = []
+        for device in devices:
+            candidate_name = str(device.get("name", ""))
+            candidate_lower = candidate_name.lower()
+            if (
+                device.get("inputs", 0) < 1
+                or _safe_int(device.get("hostapi"), -2) != hostapi
+                or "output" not in candidate_lower
+            ):
+                continue
+            candidate_stem = self._cable_endpoint_stem(candidate_name, "output")
+            if output_stem and candidate_stem == output_stem:
+                candidates.append(device)
         return candidates[0] if candidates else None
 
     def start(self, input_device: int, output_device: int) -> None:
