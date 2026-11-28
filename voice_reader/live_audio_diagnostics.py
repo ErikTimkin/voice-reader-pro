@@ -464,6 +464,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
                 super().stop()
             except Exception as exc:
                 self._append_event(f"Ошибка остановки основного аудиопотока: {exc}")
+            self._cable_monitor_available = False
             self._append_event("Аудиопотоки остановлены.")
 
     def close(self) -> None:
