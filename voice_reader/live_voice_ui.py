@@ -373,8 +373,17 @@ class LiveVoiceApp:
             self.log_box.configure(state="disabled")
 
         if data["last_error"]:
+            # Do not keep feeding silence into the virtual cable after a fatal
+            # callback failure. Stop from the UI thread, never inside PortAudio.
             self.status.set(f"Ошибка аудиоколбэка: {data['last_error']}")
-            self.start_button.configure(text="■  Остановить обработку")
+            if data["running"]:
+                try:
+                    self.engine.stop()
+                except Exception as exc:
+                    self.status.set(
+                        f"Ошибка аудиообработки: {data['last_error']} · Ошибка остановки: {exc}"
+                    )
+            self.start_button.configure(text="▶  Запустить обработку")
         elif not data["running"]:
             if data["callback_count"] > 0:
                 self.status.set("Аудиопоток остановлен или устройство отключено.")
