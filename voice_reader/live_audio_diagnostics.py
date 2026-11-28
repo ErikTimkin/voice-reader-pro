@@ -90,6 +90,17 @@ def candidate_sample_rates(input_default: float, output_default: float) -> list[
     return result
 
 
+def callback_startup_timed_out(
+    started_at: float | None,
+    now: float,
+    timeout_seconds: float = 5.0,
+) -> bool:
+    """Return whether an opened stream has exceeded its callback startup grace period."""
+    if started_at is None:
+        return False
+    return float(now) - float(started_at) >= float(timeout_seconds)
+
+
 def choose_common_sample_rate(
     sd: Any,
     input_device: int,
@@ -131,6 +142,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
         self._monitor_stream = None
         self._cable_monitor_available = False
         self._cable_monitor_error: str | None = None
+        self._stream_started_at: float | None = None
         self._selected_input: dict[str, Any] | None = None
         self._selected_output: dict[str, Any] | None = None
         self._paired_cable_input: dict[str, Any] | None = None
@@ -391,10 +403,12 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
                 callback=self._callback,
             )
             self._stream = stream
+            self._stream_started_at = time.monotonic()
             try:
                 stream.start()
             except Exception:
                 self._stream = None
+                self._stream_started_at = None
                 try:
                     stream.close()
                 finally:
@@ -465,6 +479,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
             except Exception as exc:
                 self._append_event(f"Ошибка остановки основного аудиопотока: {exc}")
             self._cable_monitor_available = False
+            self._stream_started_at = None
             self._append_event("Аудиопотоки остановлены.")
 
     def close(self) -> None:
@@ -485,6 +500,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
         p95 = durations[min(len(durations) - 1, int(len(durations) * 0.95))] if durations else 0.0
         result.update({
             "running": self.running,
+            "stream_started_at": self._stream_started_at,
             "sample_rate": self._sample_rate,
             "block_size_target": BLOCK_SIZE,
             "input_device": dict(self._selected_input or {}),
