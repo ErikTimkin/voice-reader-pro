@@ -181,15 +181,52 @@ def test_all_presets_produce_distinct_audio():
         )
 
 
+
+def test_matching_of_multiple_virtual_cables():
+    engine = DiagnosticLiveVoiceEngine()
+    try:
+        devices = [
+            {
+                "index": 4, "name": "CABLE-A Output (VB-Audio Cable A)",
+                "inputs": 2, "outputs": 0, "hostapi": 0,
+            },
+            {
+                "index": 5, "name": "CABLE-B Output (VB-Audio Cable B)",
+                "inputs": 2, "outputs": 0, "hostapi": 0,
+            },
+            {
+                "index": 6, "name": "CABLE Output (VB-Audio Virtual Cable)",
+                "inputs": 2, "outputs": 0, "hostapi": 0,
+            },
+        ]
+        cable_a = engine._find_paired_cable_capture(
+            devices,
+            {"name": "CABLE-A Input (VB-Audio Cable A)", "hostapi": 0},
+        )
+        standard = engine._find_paired_cable_capture(
+            devices,
+            {"name": "CABLE Input (VB-Audio Virtual Cable)", "hostapi": 0},
+        )
+        assert cable_a and cable_a["index"] == 4
+        assert standard and standard["index"] == 6
+        assert engine._find_paired_cable_capture(
+            devices,
+            {"name": "CABLE-A Input (VB-Audio Cable A)", "hostapi": 1},
+        ) is None
+    finally:
+        engine.close()
+
+
 def main():
     test_sample_rate_candidates()
     test_device_metadata()
     test_callback_telemetry_and_cable_readback()
     test_all_presets_produce_distinct_audio()
+    test_matching_of_multiple_virtual_cables()
     print(
         "PASS: common sample-rate negotiation, host-API device metadata, "
         "input/DSP output telemetry, PortAudio error counters, VB-CABLE readback metrics, "
-        "and non-silent distinct audio from every effect preset."
+        "non-silent distinct audio from every effect preset, and correct pairing for multiple VB-CABLE endpoints."
     )
     print("NOTE: hardware microphone, Windows driver and Discord tests require a real Windows host.")
 
