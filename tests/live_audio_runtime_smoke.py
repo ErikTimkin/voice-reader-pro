@@ -1,0 +1,158 @@
+"""Runtime diagnostics tests with fake PortAudio endpoints.
+
+These tests exercise device metadata, common-rate negotiation and callback
+telemetry. They do not claim to test a physical microphone or a Windows driver.
+"""
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import voice_reader.live_audio_diagnostics as runtime
+from voice_reader.live_audio_diagnostics import (
+    DiagnosticLiveVoiceEngine,
+    candidate_sample_rates,
+    choose_common_sample_rate,
+    list_diagnostic_audio_devices,
+)
+
+
+class FakePortAudio:
+    def __init__(self, fail_rates=()):
+        self.fail_rates = set(fail_rates)
+        self.input_checks = []
+        self.output_checks = []
+
+    def check_input_settings(self, **kwargs):
+        self.input_checks.append(kwargs["samplerate"])
+        if kwargs["samplerate"] in self.fail_rates:
+            raise RuntimeError("unsupported fake input rate")
+
+    def check_output_settings(self, **kwargs):
+        self.output_checks.append(kwargs["samplerate"])
+        if kwargs["samplerate"] in self.fail_rates:
+            raise RuntimeError("unsupported fake output rate")
+
+
+class FakeStatus:
+    input_overflow = True
+    output_underflow = True
+
+    def __str__(self):
+        return "input overflow, output underflow"
+
+
+class FakeDeviceBackend:
+    default = type("Defaults", (), {"device": (0, 1)})()
+
+    def query_devices(self):
+        return [
+            {
+                "name": "USB Microphone",
+                "max_input_channels": 1,
+                "max_output_channels": 0,
+                "default_samplerate": 44100.0,
+                "hostapi": 0,
+            },
+            {
+                "name": "CABLE Input (VB-Audio Virtual Cable)",
+                "max_input_channels": 0,
+                "max_output_channels": 2,
+                "default_samplerate": 48000.0,
+                "hostapi": 0,
+            },
+            {
+                "name": "CABLE Output (VB-Audio Virtual Cable)",
+                "max_input_channels": 2,
+                "max_output_channels": 0,
+                "default_samplerate": 48000.0,
+                "hostapi": 0,
+            },
+        ]
+
+    def query_hostapis(self):
+        return [{"name": "Windows WASAPI"}]
+
+
+def test_sample_rate_candidates():
+    rates = candidate_sample_rates(44100.0, 48000.0)
+    assert rates[:4] == [48000, 44100, 96000, 88200]
+    assert len(rates) == len(set(rates))
+
+    backend = FakePortAudio(fail_rates={48000})
+    rate = choose_common_sample_rate(
+        backend, 0, 1,
+        {"default_samplerate": 48000},
+        {"default_samplerate": 44100},
+    )
+    assert rate == 44100
+    assert backend.input_checks[:2] == [48000, 44100]
+    assert backend.output_checks[:2] == [48000, 44100]
+
+
+def test_device_metadata():
+    backend = FakeDeviceBackend()
+    original = runtime._audio_libraries
+    runtime._audio_libraries = lambda: (np, backend, {})
+    try:
+        devices = list_diagnostic_audio_devices()
+    finally:
+        runtime._audio_libraries = original
+
+    assert len(devices) == 3
+    assert devices[0]["hostapi_name"] == "Windows WASAPI"
+    assert devices[0]["is_default_input"] is True
+    assert devices[1]["is_default_output"] is True
+    assert devices[2]["inputs"] == 2
+
+
+def test_callback_telemetry_and_cable_readback():
+    engine = DiagnosticLiveVoiceEngine()
+    try:
+        engine.configure("Обычный")
+        rate = 48000
+        time_axis = np.arange(960, dtype=np.float32) / rate
+        source = (0.18 * np.sin(2 * np.pi * 220 * time_axis)).astype(np.float32)
+        indata = source.reshape(-1, 1)
+        outdata = np.zeros_like(indata)
+
+        engine._callback(indata, outdata, len(source), None, FakeStatus())
+        data = engine.diagnostics()
+        assert data["callback_count"] == 1
+        assert data["input_overflows"] == 1
+        assert data["output_underflows"] == 1
+        assert data["input_rms"] > 0.05
+        assert data["output_rms"] > 0.001
+        assert np.isfinite(outdata).all()
+
+        engine._cable_callback(indata, len(source), None, None)
+        data = engine.diagnostics()
+        assert data["cable_callback_count"] == 1
+        assert data["cable_rms"] > 0.05
+        assert data["last_cable_signal_at"] is not None
+        assert any("CABLE Output" in event for event in data["events"])
+        report = engine.diagnostic_report()
+        assert "VB-CABLE capture RMS/Peak" in report
+        assert "does not verify Discord input settings" in report
+    finally:
+        engine.close()
+
+
+def main():
+    test_sample_rate_candidates()
+    test_device_metadata()
+    test_callback_telemetry_and_cable_readback()
+    print(
+        "PASS: common sample-rate negotiation, host-API device metadata, "
+        "input/DSP output telemetry, PortAudio error counters and VB-CABLE readback metrics."
+    )
+    print("NOTE: hardware microphone, Windows driver and Discord tests require a real Windows host.")
+
+
+if __name__ == "__main__":
+    main()
