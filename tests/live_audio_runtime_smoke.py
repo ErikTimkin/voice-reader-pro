@@ -143,13 +143,52 @@ def test_callback_telemetry_and_cable_readback():
         engine.close()
 
 
+
+def test_all_presets_produce_distinct_audio():
+    sample_rate = 48000
+    count = sample_rate * 2
+    t = np.arange(count, dtype=np.float32) / sample_rate
+    rng = np.random.default_rng(42)
+    source = (
+        0.045 * np.sin(2 * np.pi * 110 * t)
+        + 0.055 * np.sin(2 * np.pi * 440 * t)
+        + 0.020 * np.sin(2 * np.pi * 4200 * t)
+        + rng.normal(0.0, 0.008, count).astype(np.float32)
+    ).astype(np.float32)
+
+    outputs = {}
+    for preset in PRESETS:
+        engine = DiagnosticLiveVoiceEngine()
+        try:
+            engine.configure(preset)
+            output = engine.process_block(source)
+            assert output.shape == source.shape, preset
+            assert np.isfinite(output).all(), preset
+            rms = float(np.sqrt(np.mean(np.square(output[-sample_rate:]))))
+            assert rms > 0.001, (preset, f"silent/near-silent output: {rms:.6f}")
+            outputs[preset] = output
+        finally:
+            engine.close()
+
+    baseline = outputs["Обычный"]
+    for preset, output in outputs.items():
+        if preset == "Обычный":
+            continue
+        difference_rms = float(np.sqrt(np.mean(np.square(output - baseline))))
+        assert difference_rms > 0.0005, (
+            preset, f"preset did not measurably change the signal: {difference_rms:.6f}"
+        )
+
+
 def main():
     test_sample_rate_candidates()
     test_device_metadata()
     test_callback_telemetry_and_cable_readback()
+    test_all_presets_produce_distinct_audio()
     print(
         "PASS: common sample-rate negotiation, host-API device metadata, "
-        "input/DSP output telemetry, PortAudio error counters and VB-CABLE readback metrics."
+        "input/DSP output telemetry, PortAudio error counters, VB-CABLE readback metrics, "
+        "and non-silent distinct audio from every effect preset."
     )
     print("NOTE: hardware microphone, Windows driver and Discord tests require a real Windows host.")
 
