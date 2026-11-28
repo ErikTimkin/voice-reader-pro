@@ -253,7 +253,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
                     self._metrics["last_input_signal_at"] = now
                 if output_rms >= SIGNAL_RMS_THRESHOLD:
                     self._metrics["last_output_signal_at"] = now
-            self._processing_times.append(elapsed_ms)
+                self._processing_times.append(elapsed_ms)
 
     def _cable_callback(self, indata, frames, time_info, status) -> None:
         self._record_callback_status(status)
@@ -379,6 +379,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
             self._monitor_stream = None
             if self._paired_cable_input:
                 monitor_device = int(self._paired_cable_input["index"])
+                monitor = None
                 try:
                     monitor = sd.InputStream(
                         device=monitor_device,
@@ -438,7 +439,7 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
         with self._metrics_lock:
             result = dict(self._metrics)
             events = list(self._events)
-        durations = list(self._processing_times)
+            durations = list(self._processing_times)
         durations.sort()
         p95 = durations[min(len(durations) - 1, int(len(durations) * 0.95))] if durations else 0.0
         result.update({
