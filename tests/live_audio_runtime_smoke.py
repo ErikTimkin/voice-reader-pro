@@ -23,19 +23,20 @@ from voice_reader.live_audio_diagnostics import (
 
 
 class FakePortAudio:
-    def __init__(self, fail_rates=()):
-        self.fail_rates = set(fail_rates)
+    def __init__(self, fail_input_rates=(), fail_output_rates=()):
+        self.fail_input_rates = set(fail_input_rates)
+        self.fail_output_rates = set(fail_output_rates)
         self.input_checks = []
         self.output_checks = []
 
     def check_input_settings(self, **kwargs):
         self.input_checks.append(kwargs["samplerate"])
-        if kwargs["samplerate"] in self.fail_rates:
+        if kwargs["samplerate"] in self.fail_input_rates:
             raise RuntimeError("unsupported fake input rate")
 
     def check_output_settings(self, **kwargs):
         self.output_checks.append(kwargs["samplerate"])
-        if kwargs["samplerate"] in self.fail_rates:
+        if kwargs["samplerate"] in self.fail_output_rates:
             raise RuntimeError("unsupported fake output rate")
 
 
@@ -84,7 +85,7 @@ def test_sample_rate_candidates():
     assert rates[:4] == [48000, 44100, 96000, 88200]
     assert len(rates) == len(set(rates))
 
-    backend = FakePortAudio(fail_rates={48000})
+    backend = FakePortAudio(fail_output_rates={48000})
     rate = choose_common_sample_rate(
         backend, 0, 1,
         {"default_samplerate": 48000},
