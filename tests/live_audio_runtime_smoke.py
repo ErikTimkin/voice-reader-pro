@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import voice_reader.live_audio_diagnostics as runtime
+from voice_reader.live_audio import PRESETS
 from voice_reader.live_audio_diagnostics import (
     DiagnosticLiveVoiceEngine,
     candidate_sample_rates,
