@@ -246,7 +246,8 @@ class LiveVoiceApp:
             input_api = input_device.get("hostapi") if input_device else None
             cable_outputs = [
                 label for label in outputs
-                if "cable input" in label.lower()
+                if ("cable" in label.lower() or "vb-audio" in label.lower())
+                and "input" in label.lower()
             ]
             same_api = next(
                 (label for label in cable_outputs
