@@ -183,6 +183,41 @@ def test_all_presets_produce_distinct_audio():
 
 
 
+class FakeStreamHandle:
+    def __init__(self, active=False):
+        self.active = active
+        self.stop_called = False
+        self.close_called = False
+
+    def stop(self):
+        self.stop_called = True
+        self.active = False
+
+    def close(self):
+        self.close_called = True
+
+
+def test_stale_stream_handles_are_closed_before_restart():
+    engine = DiagnosticLiveVoiceEngine()
+    main_stream = FakeStreamHandle(active=False)
+    cable_monitor = FakeStreamHandle(active=True)
+    try:
+        engine._stream = main_stream
+        engine._monitor_stream = cable_monitor
+        engine._cable_monitor_available = True
+
+        engine._discard_inactive_streams()
+
+        assert engine._stream is None
+        assert engine._monitor_stream is None
+        assert main_stream.close_called
+        assert cable_monitor.stop_called
+        assert cable_monitor.close_called
+        assert not engine._cable_monitor_available
+    finally:
+        engine.close()
+
+
 def test_matching_of_multiple_virtual_cables():
     engine = DiagnosticLiveVoiceEngine()
     try:
@@ -223,6 +258,7 @@ def main():
     test_device_metadata()
     test_callback_telemetry_and_cable_readback()
     test_all_presets_produce_distinct_audio()
+    test_stale_stream_handles_are_closed_before_restart()
     test_matching_of_multiple_virtual_cables()
     print(
         "PASS: common sample-rate negotiation, host-API device metadata, "
