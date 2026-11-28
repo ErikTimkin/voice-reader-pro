@@ -9,6 +9,7 @@ from tkinter import messagebox, ttk
 from voice_reader.live_audio import PRESETS
 from voice_reader.live_audio_diagnostics import (
     DiagnosticLiveVoiceEngine,
+    callback_startup_timed_out,
     list_diagnostic_audio_devices,
 )
 
@@ -388,11 +389,33 @@ class LiveVoiceApp:
                     )
             self.start_button.configure(text="▶  Запустить обработку")
         elif not data["running"]:
-            if data["callback_count"] > 0:
+            if data.get("stream_started_at") is not None:
+                try:
+                    self.engine.stop()
+                except Exception as exc:
+                    self.status.set(f"Аудиопоток остановился до первого callback; ошибка закрытия: {exc}")
+                else:
+                    self.status.set("Аудиопоток остановился до первого callback. Проверь устройство и драйвер.")
+                self.start_button.configure(text="▶  Запустить обработку")
+            elif data["callback_count"] > 0:
                 self.status.set("Аудиопоток остановлен или устройство отключено.")
                 self.start_button.configure(text="▶  Запустить обработку")
         elif data["callback_count"] == 0:
-            self.status.set("Поток открыт, но callback ещё не поступил.")
+            if callback_startup_timed_out(
+                data.get("stream_started_at"), time.monotonic()
+            ):
+                try:
+                    self.engine.stop()
+                except Exception as exc:
+                    self.status.set(f"Callback не поступил за 5 секунд; ошибка остановки: {exc}")
+                else:
+                    self.status.set(
+                        "За 5 секунд не поступил ни один ауди callback. "
+                        "Проверь микрофон, CABLE Input и выбранный аудиодрайвер."
+                    )
+                self.start_button.configure(text="▶  Запустить обработку")
+            else:
+                self.status.set("Поток открыт, ожидаю первый callback…")
         elif data["last_callback_at"] is not None and time.monotonic() - data["last_callback_at"] > 1.0:
             self.status.set("Поток не выдаёт callback больше 1 секунды. Проверь драйвер/устройство.")
         elif (
