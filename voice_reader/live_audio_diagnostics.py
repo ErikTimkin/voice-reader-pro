@@ -306,10 +306,24 @@ class DiagnosticLiveVoiceEngine(LiveVoiceEngine):
                 candidates.append(device)
         return candidates[0] if candidates else None
 
+    def _discard_inactive_streams(self) -> None:
+        """Close stale PortAudio handles left behind after a device disconnect."""
+        with self._lifecycle_lock:
+            if self.running:
+                return
+            if self._stream is None and self._monitor_stream is None:
+                return
+            # A disconnected device can make stream.active false without clearing
+            # the Python stream reference. stop() closes both the main and cable
+            # monitor streams before a replacement is opened.
+            self.stop()
+            self._append_event("Закрыты оставшиеся дескрипторы предыдущего аудиопотока.")
+
     def start(self, input_device: int, output_device: int) -> None:
         with self._lifecycle_lock:
             if self.running:
                 return
+            self._discard_inactive_streams()
             np, sd, _ = _audio_libraries()
             queried = list(sd.query_devices())
             input_device = _safe_int(input_device, -1)
