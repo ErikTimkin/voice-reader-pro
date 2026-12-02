@@ -1,0 +1,1 @@
+"""Discord voice gateway integration."""
