@@ -1,0 +1,94 @@
+name: Voice Reader Armand Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_cloudflared:
+        description: "Bundle Cloudflare Quick Tunnel executable inside the app"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: armand-windows-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: VoiceReaderArmand
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+          cache: pip
+          cache-dependency-path: VoiceReaderArmand/pyproject.toml
+
+      - name: Install Armand and build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[build,test]"
+
+      - name: Prepare FFmpeg
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          $ffmpeg = python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+          if (!(Test-Path $ffmpeg)) { throw "imageio-ffmpeg binary not found: $ffmpeg" }
+          Copy-Item $ffmpeg bin/ffmpeg.exe
+          & bin/ffmpeg.exe -version | Select-Object -First 1
+
+      - name: Prepare Cloudflare Quick Tunnel
+        if: ${{ inputs.bundle_cloudflared }}
+        run: python tools/prepare_cloudflared.py
+
+      - name: Download and verify TeraTTSv2 model assets
+        run: python tools/prepare_voices.py --voices-dir voices
+
+      - name: Run unit and API tests
+        env:
+          PYTHONPATH: src
+        run: python -m pytest -q
+
+      - name: Build Windows EXE
+        run: pyinstaller --noconfirm --clean build/windows.spec
+
+      - name: Assemble portable folder
+        run: |
+          $release = "dist/VoiceReaderArmand-release"
+          New-Item -ItemType Directory -Force "$release/music" | Out-Null
+          Copy-Item "dist/VoiceReaderArmand.exe" "$release/VoiceReaderArmand.exe"
+          Copy-Item "README.md" "$release/README.md"
+          Copy-Item "THIRD_PARTY_NOTICES.md" "$release/THIRD_PARTY_NOTICES.md"
+          @"
+          Place your replaceable background track here:
+          music/background.mp3
+
+          Launch VoiceReaderArmand.exe, open "Настройки Discord", enter the
+          bot token and the target voice-channel ID. The bot token is stored
+          in Windows Credential Manager. Replace the music file at any time
+          and press "Обновить музыку"; no rebuild is required.
+          "@ | Set-Content "$release/music/README.txt" -Encoding UTF8
+          $bytes = (Get-ChildItem $release -File -Recurse | Measure-Object Length -Sum).Sum
+          $size = [math]::Round($bytes / 1MB, 1)
+          "Portable folder size: $size MiB" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          Get-ChildItem $release -File -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoiceReaderArmand-Windows-x64
+          path: VoiceReaderArmand/dist/VoiceReaderArmand-release/
+          if-no-files-found: error
+          retention-days: 7
