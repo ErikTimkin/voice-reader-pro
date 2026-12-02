@@ -56,3 +56,5 @@ Cloudflare Quick Tunnel создаёт временный \`trycloudflare.com\` 
 ## Разделение модулей
 
 \`config\`, \`queue\`, \`audio\`, \`music\`, \`tts\`, \`discord\`, \`web\`, \`desktop\` — изолированные зоны ответственности. Микшер тестируется отдельно от Discord, а музыка хранится вне исполняемого кода. Это позволяет заменять аудиофайл и настраивать уровни без пересборки.
+
+Windows packaging validation uses PyInstaller archive inspection because the application is built as a one-file executable; TTS models and helper binaries are embedded and extracted at runtime.
