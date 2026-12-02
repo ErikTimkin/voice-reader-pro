@@ -1,0 +1,94 @@
+name: Voice Reader Armand Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/voice-reader-armand]
+    paths:
+      - "VoiceReaderArmand/**"
+      - ".github/workflows/armand-windows.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: VoiceReaderArmand
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: VoiceReaderArmand/pyproject.toml
+      - name: Install Armand with build and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test,build]"
+      - name: Run unit and API tests on Windows
+        env:
+          PYTHONPATH: src
+        run: python -m pytest -q
+      - name: Check Python source
+        run: python -m compileall -q src tests tools
+      - name: Install and verify FFmpeg
+        shell: pwsh
+        run: |
+          choco install ffmpeg --no-progress --yes
+          $ffmpegPath = Join-Path $env:ChocolateyInstall 'lib/ffmpeg/tools/ffmpeg/bin/ffmpeg.exe'
+          if (!(Test-Path $ffmpegPath)) { throw "Real FFmpeg executable not found: $ffmpegPath" }
+          New-Item -ItemType Directory -Force bin | Out-Null
+          Copy-Item $ffmpegPath bin/ffmpeg.exe -Force
+          & bin/ffmpeg.exe -version | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg version check failed" }
+          & bin/ffmpeg.exe -hide_banner -loglevel error -f lavfi -i "sine=frequency=440:duration=0.25" -c:a libopus -f opus -y bin/opus-smoke.ogg
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path bin/opus-smoke.ogg)) { throw "FFmpeg Opus smoke test failed" }
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path bin/opus-smoke.ogg))
+          if ([System.Text.Encoding]::ASCII.GetString($bytes[0..3]) -ne "OggS") { throw "Invalid Opus Ogg header" }
+          Remove-Item bin/opus-smoke.ogg -Force
+      - name: Download Cloudflare Quick Tunnel binary
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile bin/cloudflared.exe
+          & bin/cloudflared.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "cloudflared failed its version check" }
+      - name: Download and verify offline TeraTTSv2 model
+        run: python tools/prepare_voices.py --voices-dir voices
+      - name: Build standalone Windows EXE
+        run: pyinstaller --noconfirm --clean build/windows.spec
+      - name: Smoke-test packaged app and assets
+        shell: pwsh
+        run: |
+          $exe = "dist/VoiceReaderArmand.exe"
+          if (!(Test-Path $exe)) { throw "PyInstaller did not create $exe" }
+          $exeSize = (Get-Item $exe).Length
+          if ($exeSize -lt 1MB) { throw "EXE launcher is unexpectedly small: $exeSize bytes" }
+          $required = @(
+            "voices/teratts/teratts.py",
+            "voices/teratts/models/text_encoder.onnx",
+            "voices/teratts/models/duration_predictor.onnx",
+            "voices/teratts/models/sampler_distilled_cfg3_8step.onnx",
+            "voices/teratts/models/vocoder.onnx",
+            "voices/teratts/styles/ru_m5/style_ttl.npy",
+            "voices/teratts/styles/ru_m5/style_dp.npy",
+            "voices/teratts/styles/eng_m4/style_ttl.npy",
+            "voices/teratts/styles/eng_m4/style_dp.npy",
+            "bin/ffmpeg.exe",
+            "bin/cloudflared.exe"
+          )
+          foreach ($relative in $required) {
+            $matches = Get-ChildItem -Path dist -Recurse -File | Where-Object { $_.FullName.EndsWith($relative.Replace("/", "\")) }
+            if (!$matches) { throw "Packaged asset missing: $relative" }
+          }
+          $totalBytes = (Get-ChildItem dist -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host "EXE launcher size: $([math]::Round($exeSize / 1MB, 1)) MiB"
+          Write-Host "Complete distribution size: $([math]::Round($totalBytes / 1MB, 1)) MiB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceReaderArmand-Windows-x64
+          path: VoiceReaderArmand/dist/
+          if-no-files-found: error
+          retention-days: 14
