@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import tempfile
 import time
 import wave
@@ -9,6 +10,14 @@ from armand.tts.tera import TeraTTS
 
 
 def main() -> None:
+    # Hosted Windows runners may start with a legacy console code page such
+    # as cp1252. The model logs Russian status messages, so force UTF-8 output
+    # for this diagnostic process rather than mistaking a console encoding
+    # failure for a TTS inference failure.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
     model_dir = Path("voices") / "teratts"
     if not (model_dir / "teratts.py").is_file():
         raise FileNotFoundError(f"TeraTTSv2 model not found: {model_dir}")

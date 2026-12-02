@@ -49,10 +49,11 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path bin/opus-smoke.ogg))
           if ([System.Text.Encoding]::ASCII.GetString($bytes[0..3]) -ne "OggS") { throw "Invalid Opus Ogg header" }
           Remove-Item bin/opus-smoke.ogg -Force
-      - name: Download Cloudflare Quick Tunnel binary
+      - name: Download SHA256-pinned Cloudflare Quick Tunnel binary
+        run: python tools/prepare_cloudflared.py
+      - name: Verify Cloudflare Quick Tunnel binary
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile bin/cloudflared.exe
           & bin/cloudflared.exe --version
           if ($LASTEXITCODE -ne 0) { throw "cloudflared failed its version check" }
       - name: Download and verify offline TeraTTSv2 model
@@ -71,7 +72,7 @@ jobs:
           $exeSize = (Get-Item $exe).Length
           if ($exeSize -lt 1MB) { throw "EXE launcher is unexpectedly small: $exeSize bytes" }
 
-          # This is a one-file build: bundled model files and helper executables
+          # This is a one-file build: bundled model files and helper binaries
           # are embedded and extracted to _MEIPASS at runtime.
           pyi-archive_viewer -l $exe > dist/archive-contents.txt
           if ($LASTEXITCODE -ne 0) { throw "Could not inspect PyInstaller archive" }
