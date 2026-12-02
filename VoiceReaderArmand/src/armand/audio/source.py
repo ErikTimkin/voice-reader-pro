@@ -44,10 +44,25 @@ class MixedAudioSource(discord.AudioSource):
         if previous is not None:
             previous.stop()
 
-    def read(self) -> bytes:
-        if self._closed:
-            return b""
+    def restart(self) -> None:
+        """Reopen the source after discord.py stops its audio player.
+
+        discord.py calls AudioSource.cleanup() whenever its player exits,
+        including after a voice reconnect timeout. The source object is reused
+        by Armand's watchdog, so cleanup must be reversible until runtime
+        shutdown explicitly discards this source.
+        """
         with self._music_lock:
+            if not self._closed:
+                return
+            if self.music is not None:
+                self.music.start()
+            self._closed = False
+
+    def read(self) -> bytes:
+        with self._music_lock:
+            if self._closed:
+                return b""
             music = self.music
         music_frame = music.read_frame() if music else None
         speech_frame = None
@@ -66,8 +81,12 @@ class MixedAudioSource(discord.AudioSource):
         return False
 
     def cleanup(self) -> None:
-        self._closed = True
+        # Keep the music object so a voice-player restart can call restart().
+        # Runtime shutdown also calls cleanup, but its Discord watchdog is
+        # stopped first and will never reopen this source.
         with self._music_lock:
-            music, self.music = self.music, None
-        if music:
-            music.stop()
+            if self._closed:
+                return
+            self._closed = True
+            if self.music is not None:
+                self.music.stop()

@@ -8,6 +8,20 @@ import discord
 from armand.audio.source import MixedAudioSource
 
 
+def ensure_voice_audio_playing(
+    voice_client: discord.VoiceClient | None,
+    audio_source: MixedAudioSource,
+) -> bool:
+    """Start or restart the PCM source if the voice transport is connected."""
+    if voice_client is None or not voice_client.is_connected():
+        return False
+    if voice_client.is_playing() or voice_client.is_paused():
+        return False
+    audio_source.restart()
+    voice_client.play(audio_source)
+    return True
+
+
 class _ArmandClient(discord.Client):
     def __init__(self, channel_id: int, audio_source: MixedAudioSource, logger: logging.Logger):
         intents = discord.Intents.none()
@@ -33,9 +47,11 @@ class _ArmandClient(discord.Client):
                     await self.voice_client.move_to(channel)
             else:
                 self.voice_client = await channel.connect(reconnect=True)
-            if not self.voice_client.is_playing():
-                self.voice_client.play(self.audio_source)
+
+            if ensure_voice_audio_playing(self.voice_client, self.audio_source):
+                self.log.info("Discord audio player запущен или восстановлен")
             self.connected_event.set()
+            self.last_error = None
             self.log.info("Discord: бот подключён к каналу %s", channel.name)
         except Exception as exc:
             self.last_error = str(exc)
@@ -50,7 +66,10 @@ class DiscordGateway:
     def __init__(self, token: str, channel_id: int, audio_source: MixedAudioSource, logger: logging.Logger):
         self.client = _ArmandClient(channel_id, audio_source, logger)
         self.token = token
+        self.audio_source = audio_source
+        self.log = logger
         self._task: asyncio.Task | None = None
+        self._watch_task: asyncio.Task | None = None
 
     async def start(self, timeout: float = 45.0) -> None:
         self._task = asyncio.create_task(self.client.start(self.token), name="armand-discord-client")
@@ -62,6 +81,10 @@ class DiscordGateway:
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if ready_wait in done and self.client.connected_event.is_set():
+                self._watch_task = asyncio.create_task(
+                    self._watch_voice_player(),
+                    name="armand-discord-audio-watchdog",
+                )
                 return
             if self._task in done:
                 await self._task
@@ -70,6 +93,7 @@ class DiscordGateway:
         except BaseException:
             ready_wait.cancel()
             await asyncio.gather(ready_wait, return_exceptions=True)
+            await self._stop_watchdog()
             try:
                 await self.client.close()
             finally:
@@ -77,6 +101,27 @@ class DiscordGateway:
                     self._task.cancel()
                     await asyncio.gather(self._task, return_exceptions=True)
             raise
+
+    async def _watch_voice_player(self) -> None:
+        """Restart the audio player after the voice transport reconnects."""
+        while True:
+            await asyncio.sleep(1.0)
+            voice_client = self.client.voice_client
+            if voice_client is None or not voice_client.is_connected():
+                continue
+            if voice_client.is_playing() or voice_client.is_paused():
+                continue
+            try:
+                if ensure_voice_audio_playing(voice_client, self.audio_source):
+                    self.log.warning("Discord audio player восстановлен после остановки voice-потока")
+            except Exception:
+                self.log.exception("Не удалось восстановить Discord audio player")
+
+    async def _stop_watchdog(self) -> None:
+        task, self._watch_task = self._watch_task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     @property
     def connected(self) -> bool:
@@ -89,6 +134,7 @@ class DiscordGateway:
         return None
 
     async def stop(self) -> None:
+        await self._stop_watchdog()
         await self.client.close()
         if self._task:
             try:
