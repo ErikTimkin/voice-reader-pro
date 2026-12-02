@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import io
+import os
 import subprocess
+import tempfile
 import time
 import traceback
 import wave
@@ -16,8 +18,12 @@ from armand.tts.tera import TeraTTS
 
 def run_packaged_smoke() -> None:
     """Exercise assets and runtime dependencies from the frozen one-file EXE."""
-    settings = Settings.from_env()
-    output_dir = settings.data_dir / "smoke"
+    # Create a diagnostic file before reading any settings or importing
+    # optional Windows backends, so even bootstrap failures leave evidence.
+    local_app_data = Path(
+        os.getenv("LOCALAPPDATA") or os.getenv("XDG_DATA_HOME") or tempfile.gettempdir()
+    )
+    output_dir = local_app_data / "VoiceReaderArmand" / "smoke"
     output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / "packaged-smoke-report.txt"
     report_path.write_text("Voice Reader Armand packaged self-test\n", encoding="utf-8")
@@ -30,6 +36,10 @@ def run_packaged_smoke() -> None:
     music: FFmpegLoopingMusic | None = None
 
     try:
+        settings = Settings.from_env()
+        if settings.data_dir / "smoke" != output_dir:
+            log(f"NOTE: Settings.data_dir resolves to {settings.data_dir}")
+
         # In a frozen build these paths must resolve into the one-file
         # extraction directory, while mutable test output stays in LOCALAPPDATA.
         if not (settings.model_dir / "teratts.py").is_file():

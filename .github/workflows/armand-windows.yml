@@ -110,8 +110,9 @@ jobs:
         run: |
           $env:LOCALAPPDATA = Join-Path $env:GITHUB_WORKSPACE "VoiceReaderArmand/test-output/packaged-local"
           $exe = (Resolve-Path "dist/VoiceReaderArmand.exe").Path
-          & $exe --smoke-packaged
-          $exitCode = $LASTEXITCODE
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $process = Start-Process -FilePath $exe -ArgumentList "--smoke-packaged" -PassThru -Wait
+          $exitCode = $process.ExitCode
           $report = Join-Path $env:LOCALAPPDATA "VoiceReaderArmand/smoke/packaged-smoke-report.txt"
           if (Test-Path $report) { Get-Content $report }
           if ($exitCode -ne 0) { throw "Packaged EXE self-test failed with exit code $exitCode" }
@@ -120,11 +121,12 @@ jobs:
             throw "Packaged EXE self-test did not report PASS"
           }
       - name: Upload packaged EXE self-test report and audio
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: VoiceReaderArmand-Packaged-SelfTest
           path: VoiceReaderArmand/test-output/packaged-local/VoiceReaderArmand/smoke/*
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
