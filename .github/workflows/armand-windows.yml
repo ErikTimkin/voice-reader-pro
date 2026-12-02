@@ -104,6 +104,27 @@ jobs:
           }
           Write-Host "EXE launcher size: $([math]::Round($exeSize / 1MB, 1)) MiB"
           Write-Host "One-file archive contains all required TTS models and helper executables."
+      - name: Run self-test inside the packaged EXE
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:GITHUB_WORKSPACE "VoiceReaderArmand/test-output/packaged-local"
+          $exe = (Resolve-Path "dist/VoiceReaderArmand.exe").Path
+          & $exe --smoke-packaged
+          $exitCode = $LASTEXITCODE
+          $report = Join-Path $env:LOCALAPPDATA "VoiceReaderArmand/smoke/packaged-smoke-report.txt"
+          if (Test-Path $report) { Get-Content $report }
+          if ($exitCode -ne 0) { throw "Packaged EXE self-test failed with exit code $exitCode" }
+          if (!(Test-Path $report)) { throw "Packaged EXE did not write its self-test report" }
+          if (!(Select-String -Path $report -Pattern "PASS: packaged EXE runtime self-test completed" -Quiet)) {
+            throw "Packaged EXE self-test did not report PASS"
+          }
+      - name: Upload packaged EXE self-test report and audio
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoiceReaderArmand-Packaged-SelfTest
+          path: VoiceReaderArmand/test-output/packaged-local/VoiceReaderArmand/smoke/*
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: VoiceReaderArmand-Windows-x64
