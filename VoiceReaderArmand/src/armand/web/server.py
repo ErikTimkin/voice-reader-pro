@@ -13,14 +13,44 @@ INDEX_HTML = r'''<!doctype html>
 <title>Voice Reader Armand</title><style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#090b10;color:#f4f6fb}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#24324c 0,transparent 58%),#090b10;padding:32px 16px}
-main{max-width:760px;margin:0 auto}.top{display:flex;align-items:center;gap:14px;margin:16px 0 28px}.mark{width:46px;height:46px;border-radius:15px;background:linear-gradient(145deg,#8bafff,#536fe0);display:grid;place-items:center;font-size:23px;box-shadow:0 10px 30px #4e72d044}.muted{color:#8e9aaf}.panel{background:#121722d9;border:1px solid #293346;border-radius:22px;padding:22px;box-shadow:0 18px 55px #0005;margin-bottom:16px}textarea{width:100%;min-height:145px;resize:vertical;border:1px solid #303b50;background:#0d121c;color:#f4f6fb;border-radius:14px;padding:15px;font:inherit;outline:none}textarea:focus{border-color:#7899ef}button,select{border:1px solid #34425d;background:#202b40;color:#fff;border-radius:12px;padding:11px 16px;font:inherit;cursor:pointer}button.primary{background:#6384e8;border-color:#7897f5;font-weight:650}button:disabled{opacity:.5;cursor:default}.actions{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap}.item{padding:14px 0;border-bottom:1px solid #273143;line-height:1.5}.item:last-child{border:0}.pill{font-size:12px;color:#a8b7d4;background:#202b40;border-radius:99px;padding:4px 9px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.status{font-size:13px;color:#9eb0ca}.empty{padding:20px 0;color:#8290a6;text-align:center}
+main{max-width:760px;margin:0 auto}.top{display:flex;align-items:center;gap:14px;margin:16px 0 28px}.mark{width:46px;height:46px;border-radius:15px;background:linear-gradient(145deg,#8bafff,#536fe0);display:grid;place-items:center;font-size:23px;box-shadow:0 10px 30px #4e72d044}.muted{color:#8e9aaf}.panel{background:#121722d9;border:1px solid #293346;border-radius:22px;padding:22px;box-shadow:0 18px 55px #0005;margin-bottom:16px}.compose-tools{display:flex;gap:8px;align-items:center;margin-top:8px}.compose-tools button{padding:7px 12px;font-size:13px}.compose-hint{font-size:12px;color:#8290a6;margin-left:auto}textarea{width:100%;min-height:145px;resize:vertical;border:1px solid #303b50;background:#0d121c;color:#f4f6fb;border-radius:14px;padding:15px;font:inherit;outline:none}textarea:focus{border-color:#7899ef}button,select{border:1px solid #34425d;background:#202b40;color:#fff;border-radius:12px;padding:11px 16px;font:inherit;cursor:pointer}button.primary{background:#6384e8;border-color:#7897f5;font-weight:650}button:disabled{opacity:.5;cursor:default}.actions{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap}.item{padding:14px 0;border-bottom:1px solid #273143;line-height:1.5}.item:last-child{border:0}.pill{font-size:12px;color:#a8b7d4;background:#202b40;border-radius:99px;padding:4px 9px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.status{font-size:13px;color:#9eb0ca}.empty{padding:20px 0;color:#8290a6;text-align:center}
 </style></head><body><main><div class="top"><div class="mark">◖♪</div><div><h2 style="margin:0 0 4px">Voice Reader <span style="color:#91abff">Armand</span></h2><div class="muted">Отправляй текст — бот озвучит его в голосовом канале · TTS powered by TeraTTSv2 by TeraSpace</div></div></div>
-<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:12px"><b>Новое сообщение</b><span id="status" class="status">Проверяю подключение…</span></div><textarea id="message" maxlength="1500" placeholder="Напиши текст для озвучивания…"></textarea><div class="actions"><div class="row"><select id="voice"><option value="ru_m5">Русский мужской</option><option value="eng_m4">Мужской с иностранным акцентом</option></select><span id="counter" class="muted">0 / 1500</span></div><button id="send" class="primary">Отправить ↗</button></div><div id="error" class="status" style="color:#ff9292;margin-top:10px"></div></section>
+<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:12px"><b>Новое сообщение</b><span id="status" class="status">Проверяю подключение…</span></div><textarea id="message" maxlength="1500" placeholder="Напиши текст для озвучивания…" aria-label="Текст для озвучивания"></textarea><div class="compose-tools"><button type="button" id="pasteText">Вставить</button><button type="button" id="copyText">Копировать</button><span class="compose-hint">Ctrl+V — вставить · Ctrl+C — копировать</span></div><div class="actions"><div class="row"><select id="voice"><option value="ru_m5">Русский мужской</option><option value="eng_m4">Мужской с иностранным акцентом</option></select><span id="counter" class="muted">0 / 1500</span></div><button id="send" class="primary">Отправить ↗</button></div><div id="error" class="status" style="color:#ff9292;margin-top:10px"></div></section>
 <section class="panel"><div class="row" style="justify-content:space-between"><b>Очередь воспроизведения</b><div class="row"><span id="count" class="pill">0 в очереди</span><button id="clear">Очистить</button></div></div><div id="queue"><div class="empty">Очередь пока пуста</div></div></section>
 <section class="panel"><div class="row" style="justify-content:space-between"><b>Звук и музыка</b><button id="reloadMusic">Перезагрузить music/background.mp3</button></div><div style="margin-top:16px"><label class="muted">Громкость музыки <span id="musicVal">32%</span></label><input id="musicVol" type="range" min="0" max="200" value="32" style="width:100%"><label class="muted">Громкость голоса <span id="speechVal">100%</span></label><input id="speechVol" type="range" min="0" max="200" value="100" style="width:100%"><label class="muted">Музыка во время речи <span id="duckVal">22%</span></label><input id="duck" type="range" min="0" max="100" value="22" style="width:100%"><div class="actions"><span class="status" id="audioMessage">Настройки применяются к текущему воспроизведению</span><button id="saveAudio">Применить звук</button></div></div></section></main>
 <script>
 const $=id=>document.getElementById(id), msg=$('message');
 msg.addEventListener('input',()=> $('counter').textContent=msg.value.length+' / 1500');
+async function pasteText(){
+  msg.focus();
+  try{
+    if(!navigator.clipboard||!navigator.clipboard.readText)throw new Error('clipboard unavailable');
+    const clip=await navigator.clipboard.readText();
+    const start=msg.selectionStart??msg.value.length, end=msg.selectionEnd??start;
+    msg.setRangeText(clip,start,end,'end');
+    msg.dispatchEvent(new Event('input',{bubbles:true}));
+    $('error').textContent='';
+  }catch(e){
+    $('error').textContent='Браузер не дал доступ к буферу. Нажми Ctrl+V в поле текста или разреши доступ к буферу обмена.';
+  }
+}
+async function copyText(){
+  msg.focus();
+  const selected=msg.value.slice(msg.selectionStart??0,msg.selectionEnd??msg.value.length);
+  const textToCopy=selected||msg.value;
+  if(!textToCopy){$('error').textContent='Пока нечего копировать';return;}
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(textToCopy);
+    else throw new Error('clipboard unavailable');
+    $('error').textContent='Текст скопирован';
+  }catch(e){
+    msg.select();
+    const ok=document.execCommand('copy');
+    $('error').textContent=ok?'Текст скопирован':'Не удалось скопировать: выдели текст и нажми Ctrl+C';
+  }
+}
+$('pasteText').addEventListener('click',pasteText);
+$('copyText').addEventListener('click',copyText);
 async function refresh(){try{const r=await fetch('/api/status');const s=await r.json();$('status').textContent=s.discord_connected?'Бот подключён':'Ожидание подключения бота';if(!window.audioControlsLoaded){for(const [id,key] of [['musicVol','music_volume'],['speechVol','speech_volume'],['duck','duck_ratio']]){if(s[key]!==undefined){$(id).value=Math.round(s[key]*100);$(id.replace('Vol','Val').replace('duck','duckVal')).textContent=$(id).value+'%'}}window.audioControlsLoaded=true}const q=await (await fetch('/api/queue')).json();$('count').textContent=q.pending+' в очереди';const rows=[];if(q.active)rows.push('<div class="item"><span class="pill">Сейчас звучит</span><div>'+escapeHtml(q.active.text)+'</div></div>');for(const item of q.items)rows.push('<div class="item"><span class="pill">Ожидает</span><div>'+escapeHtml(item.text)+'</div></div>');$('queue').innerHTML=rows.length?rows.join(''):'<div class="empty">Очередь пока пуста</div>'}catch(e){$('status').textContent='Нет соединения с приложением'}}
 function escapeHtml(v){return v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 $('send').onclick=async()=>{const text=msg.value.trim();if(!text)return;$('send').disabled=true;$('error').textContent='';try{const r=await fetch('/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,voice_style:$('voice').value})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Не удалось отправить');msg.value='';$('counter').textContent='0 / 1500';await refresh()}catch(e){$('error').textContent=e.message}finally{$('send').disabled=false}};
