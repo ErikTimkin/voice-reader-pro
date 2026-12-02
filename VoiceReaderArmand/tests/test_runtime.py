@@ -36,7 +36,7 @@ class FailingRunner:
 async def test_start_failure_cleans_partial_resources_and_runtime_is_one_shot(tmp_path, monkeypatch):
     music_file = tmp_path / "background.mp3"
     music_file.write_bytes(b"placeholder")
-    FakeRunner.instances.clear()
+    FailingRunner.instances.clear()
 
     monkeypatch.setattr(runtime_module.shutil, "which", lambda _: "ffmpeg")
     monkeypatch.setattr(runtime_module, "FFmpegLoopingMusic", FakeMusic)
@@ -54,7 +54,7 @@ async def test_start_failure_cleans_partial_resources_and_runtime_is_one_shot(tm
 
     assert runtime.music is not None and runtime.music.started
     assert runtime.music.stopped
-    assert FakeRunner.instances and FakeRunner.instances[0].cleaned
+    assert FailingRunner.instances and FailingRunner.instances[0].cleaned
     assert runtime.runner is None
 
     # A failed instance is fully closed, not reusable with a closed AudioSource.
