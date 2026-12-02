@@ -10,7 +10,7 @@ import webbrowser
 from concurrent.futures import Future
 from tkinter import messagebox, ttk
 
-from armand.config import Settings
+from armand.config import Settings, get_saved_discord_token, load_user_config, save_user_config
 from armand.runtime import ArmandRuntime
 
 
@@ -108,6 +108,7 @@ class ArmandDesktop:
         ttk.Button(controls, text="Открыть веб-интерфейс", style="Secondary.TButton", command=self._open_web).pack(side="left")
         ttk.Button(controls, text="Обновить музыку", style="Secondary.TButton", command=self._reload_music).pack(side="left", padx=9)
         ttk.Button(controls, text="Папка музыки", style="Secondary.TButton", command=self._open_music_folder).pack(side="left")
+        ttk.Button(controls, text="Настройки Discord", style="Secondary.TButton", command=self._open_settings).pack(side="left", padx=9)
         ttk.Button(controls, text="Создать ссылку", style="Secondary.TButton", command=self._create_share_link).pack(side="left", padx=9)
         ttk.Button(controls, text="Остановить ссылку", style="Secondary.TButton", command=self._stop_share_link).pack(side="left")
         ttk.Button(controls, text="Копировать адрес", style="Secondary.TButton", command=self._copy_url).pack(side="right")
@@ -125,7 +126,7 @@ class ArmandDesktop:
         scrollbar.pack(side="right", fill="y")
         footer = ttk.Frame(outer)
         footer.pack(fill="x", pady=(10, 0))
-        ttk.Label(footer, text="TTS powered by TeraTTSv2 by TeraSpace · Discord-токен задаётся локально через настройки среды.", style="Muted.TLabel").pack(side="left")
+        ttk.Label(footer, text="TTS powered by TeraTTSv2 by TeraSpace · Discord-токен сохраняется в системном хранилище Windows.", style="Muted.TLabel").pack(side="left")
         ttk.Label(footer, text="v0.1.0", style="Muted.TLabel").pack(side="right")
 
     def _start(self) -> None:
@@ -214,6 +215,59 @@ class ArmandDesktop:
         self.root.clipboard_clear()
         self.root.clipboard_append(content)
         self.detail_var.set("Журнал скопирован в буфер обмена")
+
+    def _open_settings(self) -> None:
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Настройки Voice Reader Armand")
+        dialog.configure(bg=self.BG)
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+
+        profile = load_user_config()
+        saved_token = get_saved_discord_token()
+        frame = tk.Frame(dialog, bg=self.PANEL, padx=22, pady=20)
+        frame.pack(fill="both", expand=True, padx=16, pady=16)
+
+        tk.Label(frame, text="Discord bot token", bg=self.PANEL, fg=self.FG, font=("Segoe UI Semibold", 11)).pack(anchor="w")
+        token_entry = tk.Entry(frame, show="•", width=54, bg="#0d121c", fg=self.FG, insertbackground=self.FG, relief="flat")
+        token_entry.pack(fill="x", pady=(6, 3), ipady=7)
+        token_hint = "Токен уже сохранён в хранилище Windows" if saved_token else "Вставь токен бота — он сохранится в системном хранилище"
+        tk.Label(frame, text=token_hint, bg=self.PANEL, fg=self.MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(0, 14))
+
+        tk.Label(frame, text="ID голосового канала Discord", bg=self.PANEL, fg=self.FG, font=("Segoe UI Semibold", 10)).pack(anchor="w")
+        channel_entry = tk.Entry(frame, width=54, bg="#0d121c", fg=self.FG, insertbackground=self.FG, relief="flat")
+        channel_entry.insert(0, str(profile.get("voice_channel_id", "")))
+        channel_entry.pack(fill="x", pady=(6, 14), ipady=7)
+
+        tk.Label(frame, text="Голос по умолчанию", bg=self.PANEL, fg=self.FG, font=("Segoe UI Semibold", 10)).pack(anchor="w")
+        style_var = tk.StringVar(value=profile.get("voice_style", "ru_m5"))
+        style_box = ttk.Combobox(frame, textvariable=style_var, state="readonly", values=("ru_m5", "eng_m4"), width=50)
+        style_box.pack(fill="x", pady=(6, 8))
+        tk.Label(frame, text="ru_m5 — русский мужской · eng_m4 — мужской с иностранным акцентом", bg=self.PANEL, fg=self.MUTED, font=("Segoe UI", 8), wraplength=420, justify="left").pack(anchor="w")
+
+        def save() -> None:
+            try:
+                channel_id = int(channel_entry.get().strip())
+                save_user_config(channel_id, style_var.get(), token_entry.get())
+            except Exception as exc:
+                messagebox.showerror("Не удалось сохранить", str(exc), parent=dialog)
+                return
+            dialog.destroy()
+            if self.runtime:
+                messagebox.showinfo("Настройки сохранены", "Настройки применятся после остановки и повторного запуска Armand.", parent=self.root)
+            else:
+                self.detail_var.set("Настройки Discord сохранены в профиле Windows.")
+
+        buttons = tk.Frame(frame, bg=self.PANEL)
+        buttons.pack(fill="x", pady=(18, 0))
+        ttk.Button(buttons, text="Отмена", style="Secondary.TButton", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text="Сохранить", style="Accent.TButton", command=save).pack(side="right", padx=(0, 8))
+
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_height()) // 2
+        dialog.geometry(f"+{x}+{y}")
 
     def _create_share_link(self) -> None:
         if not self.runtime:
