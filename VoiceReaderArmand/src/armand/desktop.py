@@ -53,6 +53,7 @@ class ArmandDesktop:
         self.runtime: ArmandRuntime | None = None
         self.pending_future: Future | None = None
         self.started = False
+        self._closing = False
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.after(150, self._drain_logs)
@@ -328,12 +329,45 @@ class ArmandDesktop:
         self.root.after(150, self._drain_logs)
 
     def _on_close(self) -> None:
-        try:
-            if self.runtime:
-                future = asyncio.run_coroutine_threadsafe(self.runtime.stop(), self.loop)
-                future.result(timeout=30)
-        except Exception:
-            pass
+        if self._closing:
+            return
+        self._closing = True
+        self.start_button.configure(state="disabled")
+        self.stop_button.configure(state="disabled")
+        self.status_var.set("Завершение работы…")
+        self.detail_var.set("Корректно останавливаю Discord, музыку и TTS.")
+
+        # Wait for an in-flight start/stop operation first, then complete
+        # runtime cleanup. In particular, SpeechWorker waits for any active
+        # ONNX inference thread before TTS sessions are unloaded.
+        pending = self.pending_future
+        runtime = self.runtime
+
+        async def shutdown() -> None:
+            if pending is not None and not pending.done():
+                try:
+                    await asyncio.wrap_future(pending)
+                except Exception:
+                    # A failed startup is already rolled back by ArmandRuntime.
+                    pass
+            if runtime is not None:
+                await runtime.stop()
+
+        if runtime is None and (pending is None or pending.done()):
+            self._finish_close(None)
+            return
+
+        future = asyncio.run_coroutine_threadsafe(shutdown(), self.loop)
+        future.add_done_callback(
+            lambda completed: self.root.after(0, self._finish_close, completed)
+        )
+
+    def _finish_close(self, future: Future | None) -> None:
+        if future is not None:
+            try:
+                future.result()
+            except Exception:
+                self.logger.exception("Ошибка при завершении Voice Reader Armand")
         self.loop.call_soon_threadsafe(self.loop.stop)
         self.loop_thread.join(timeout=3)
         self.root.destroy()

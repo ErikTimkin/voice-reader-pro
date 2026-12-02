@@ -9,7 +9,7 @@ from typing import Any
 
 
 def application_dir() -> Path:
-    """Return a writable directory beside the executable or project root."""
+    """Return the executable or project root used to locate bundled resources."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parents[2]
