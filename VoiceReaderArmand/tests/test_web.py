@@ -1,0 +1,67 @@
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+from armand.queue import SpeechQueue
+from armand.web.server import create_app
+
+
+@pytest.mark.asyncio
+async def test_web_can_enqueue_list_and_clear_pending_messages():
+    queue = SpeechQueue()
+    client = TestClient(TestServer(create_app(queue)))
+    await client.start_server()
+    try:
+        response = await client.post("/api/messages", json={"text": "Привет", "voice_style": "ru_m5"})
+        assert response.status == 201
+        snapshot = await (await client.get("/api/queue")).json()
+        assert snapshot["pending"] == 1
+        assert snapshot["items"][0]["text"] == "Привет"
+        cleared = await (await client.delete("/api/queue")).json()
+        assert cleared["cleared"] == 1
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_web_rejects_invalid_payload():
+    client = TestClient(TestServer(create_app(SpeechQueue())))
+    await client.start_server()
+    try:
+        response = await client.post("/api/messages", json={"text": ""})
+        assert response.status == 400
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_live_audio_controls_and_music_reload_callbacks():
+    queue = SpeechQueue()
+    updates = []
+    reloads = []
+    client = TestClient(TestServer(create_app(queue, audio_update=updates.append, music_reload=lambda: reloads.append(True))))
+    await client.start_server()
+    try:
+        response = await client.post("/api/audio", json={"music_volume": 0.3, "speech_volume": 1.1, "duck_ratio": 0.2})
+        assert response.status == 200
+        assert updates == [{"music_volume": 0.3, "speech_volume": 1.1, "duck_ratio": 0.2}]
+        response = await client.post("/api/music/reload")
+        assert response.status == 200
+        assert reloads == [True]
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_default_voice_style_is_used_when_client_omits_it():
+    queue = SpeechQueue()
+    client = TestClient(TestServer(create_app(queue, default_voice_style="eng_m4")))
+    await client.start_server()
+    try:
+        page = await (await client.get("/")).text()
+        assert 'value="eng_m4" selected' in page
+        response = await client.post("/api/messages", json={"text": "Проверка голоса"})
+        assert response.status == 201
+        snapshot = await (await client.get("/api/queue")).json()
+        assert snapshot["items"][0]["voice_style"] == "eng_m4"
+    finally:
+        await client.close()
