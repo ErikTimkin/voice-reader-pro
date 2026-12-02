@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 from collections.abc import Callable
 
 from aiohttp import web
@@ -38,8 +39,33 @@ def create_app(
     audio_update: Callable[[dict], None] | None = None,
     music_reload: Callable[[], None] | None = None,
     default_voice_style: str = "ru_m5",
+    access_token: str | None = None,
 ) -> web.Application:
     app = web.Application(client_max_size=16 * 1024)
+
+    @web.middleware
+    async def access_control(request: web.Request, handler):
+        if access_token is None:
+            return await handler(request)
+        supplied = request.query.get("access", "")
+        if request.path == "/" and supplied and hmac.compare_digest(supplied, access_token):
+            response = web.HTTPFound("/")
+            response.set_cookie(
+                "armand_session", access_token, httponly=True,
+                secure=(request.secure or request.headers.get("X-Forwarded-Proto") == "https"),
+                samesite="Strict", max_age=12 * 60 * 60,
+                path="/",
+            )
+            raise response
+        cookie = request.cookies.get("armand_session", "")
+        if not cookie or not hmac.compare_digest(cookie, access_token):
+            if request.path.startswith("/api/"):
+                return web.json_response({"error": "Требуется доступ по персональной ссылке"}, status=401)
+            return web.Response(text="Доступ закрыт. Откройте персональную ссылку от владельца приложения.", status=401)
+        return await handler(request)
+
+    if access_token is not None:
+        app.middlewares.append(access_control)
 
     async def index(_: web.Request) -> web.Response:
         page = INDEX_HTML

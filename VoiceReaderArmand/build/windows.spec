@@ -13,6 +13,10 @@ if not FFMPEG.is_file():
     raise SystemExit("Missing bin/ffmpeg.exe. Add a Windows FFmpeg build before packaging.")
 
 datas = [(str(VOICE_DIR), "voices/teratts"), (str(FFMPEG), "bin")]
+CLOUDFLARED = ROOT / "bin" / "cloudflared.exe"
+if CLOUDFLARED.is_file():
+    datas.append((str(CLOUDFLARED), "bin"))
+
 hiddenimports = []
 for package in ("discord", "aiohttp", "onnxruntime", "num2words"):
     hiddenimports += collect_submodules(package)

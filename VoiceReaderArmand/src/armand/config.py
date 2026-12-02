@@ -22,6 +22,7 @@ class Settings:
     voice_channel_id: int | None = None
     voice_style: str = "ru_m5"
     ffmpeg_path: str = "ffmpeg"
+    cloudflared_path: str = "cloudflared"
     max_text_chars: int = 1500
     max_queue_items: int = 100
     music_path: Path | None = None
@@ -39,8 +40,14 @@ class Settings:
         if style not in {"ru_m5", "eng_m4"}:
             raise ValueError("ARMAND_VOICE_STYLE must be ru_m5 or eng_m4")
         music = Path(os.getenv("ARMAND_MUSIC_FILE", str(root / "music" / "background.mp3")))
-        bundled_ffmpeg = Path(getattr(sys, "_MEIPASS", root)) / "bin" / "ffmpeg.exe"
+        bundle_root = Path(getattr(sys, "_MEIPASS", root))
+        bundled_ffmpeg = bundle_root / "bin" / "ffmpeg.exe"
         ffmpeg = os.getenv("ARMAND_FFMPEG", str(bundled_ffmpeg) if bundled_ffmpeg.is_file() else "ffmpeg")
+        bundled_cloudflared = bundle_root / "bin" / "cloudflared.exe"
+        cloudflared = os.getenv(
+            "ARMAND_CLOUDFLARED",
+            str(bundled_cloudflared) if bundled_cloudflared.is_file() else "cloudflared",
+        )
         return cls(
             app_dir=root,
             host=os.getenv("ARMAND_HOST", "127.0.0.1"),
@@ -49,6 +56,7 @@ class Settings:
             voice_channel_id=channel_id,
             voice_style=style,
             ffmpeg_path=ffmpeg,
+            cloudflared_path=cloudflared,
             music_path=music,
             music_volume=float(os.getenv("ARMAND_MUSIC_VOLUME", "0.32")),
             speech_volume=float(os.getenv("ARMAND_SPEECH_VOLUME", "1.0")),

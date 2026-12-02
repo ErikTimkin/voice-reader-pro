@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import shutil
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from armand.music.ffmpeg_loop import FFmpegLoopingMusic
 from armand.queue import SpeechQueue
 from armand.tts.tera import TeraTTS
 from armand.web.server import create_app
+from armand.web.tunnel import CloudflaredQuickTunnel
 from armand.worker import SpeechWorker
 
 
@@ -23,6 +25,9 @@ class ArmandRuntime:
         settings.validate()
         self.settings = settings
         self.log = logger or logging.getLogger("voice-reader-armand")
+        self.web_access_token = secrets.token_urlsafe(32)
+        self.tunnel = CloudflaredQuickTunnel(settings.cloudflared_path)
+        self.public_url: str | None = None
         self.queue = SpeechQueue(settings.max_queue_items, settings.max_text_chars)
         self.music: FFmpegLoopingMusic | None = None
         if settings.music_path and settings.music_path.is_file() and shutil.which(settings.ffmpeg_path):
@@ -34,6 +39,21 @@ class ArmandRuntime:
         self.worker_task: asyncio.Task | None = None
         self.runner: web.AppRunner | None = None
 
+    @property
+    def access_url(self) -> str:
+        return f"http://{self.settings.host}:{self.settings.port}/?access={self.web_access_token}"
+
+    async def create_share_link(self) -> str:
+        base_url = await self.tunnel.start(f"http://127.0.0.1:{self.settings.port}")
+        self.public_url = f"{base_url}/?access={self.web_access_token}"
+        self.log.info("Временная публичная ссылка создана (секрет не выводится в журнал).")
+        return self.public_url
+
+    async def stop_share_link(self) -> None:
+        await self.tunnel.stop()
+        self.public_url = None
+        self.log.info("Публичная ссылка закрыта.")
+
     def status(self) -> dict:
         return {
             "discord_connected": bool(self.gateway and self.gateway.connected),
@@ -44,18 +64,22 @@ class ArmandRuntime:
             "speech_volume": self.mixer.speech_volume,
             "duck_ratio": self.mixer.duck_ratio,
             "voice_style": self.settings.voice_style,
+            "share_link_active": bool(self.tunnel.running and self.public_url),
         }
 
     async def start(self) -> None:
         if self.music:
             self.music.start()
             self.log.info("Фоновая музыка запущена: %s", self.settings.music_path)
-        app = create_app(self.queue, self.status, self.update_audio, self.reload_music, self.settings.voice_style)
-        self.runner = web.AppRunner(app)
+        app = create_app(
+            self.queue, self.status, self.update_audio, self.reload_music,
+            self.settings.voice_style, self.web_access_token,
+        )
+        self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()
         site = web.TCPSite(self.runner, self.settings.host, self.settings.port)
         await site.start()
-        self.log.info("Веб-интерфейс: http://%s:%s", self.settings.host, self.settings.port)
+        self.log.info("Локальный веб-интерфейс запущен на http://%s:%s (секрет не выводится)", self.settings.host, self.settings.port)
 
         if not self.settings.discord_token or not self.settings.voice_channel_id:
             self.log.warning("Discord не настроен: задайте ARMAND_DISCORD_TOKEN и ARMAND_VOICE_CHANNEL_ID")
@@ -75,7 +99,6 @@ class ArmandRuntime:
             self.log,
         )
         self.worker_task = asyncio.create_task(worker.run(), name="armand-speech-worker")
-        self.log.info("Voice Reader Armand готов к работе")
 
     def update_audio(self, values: dict[str, float]) -> None:
         self.mixer.update_levels(values["music_volume"], values["speech_volume"], values["duck_ratio"])
@@ -88,6 +111,7 @@ class ArmandRuntime:
         self.log.info("Фоновая музыка перезапущена: %s", self.settings.music_path)
 
     async def stop(self) -> None:
+        await self.stop_share_link()
         if self.worker_task:
             self.worker_task.cancel()
             await asyncio.gather(self.worker_task, return_exceptions=True)

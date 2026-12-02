@@ -42,20 +42,17 @@ class ArmandDesktop:
         self.root.geometry("780x590")
         self.root.minsize(680, 500)
         self.root.configure(bg=self.BG)
-
         self.log_queue: queue.Queue[str] = queue.Queue()
         self.logger = logging.getLogger("voice-reader-armand")
         self.logger.setLevel(logging.INFO)
         self.logger.handlers.clear()
         self.logger.addHandler(_TkLogHandler(self.log_queue))
-
         self.loop = asyncio.new_event_loop()
         self.loop_thread = threading.Thread(target=self._loop_main, name="armand-asyncio", daemon=True)
         self.loop_thread.start()
         self.runtime: ArmandRuntime | None = None
         self.pending_future: Future | None = None
         self.started = False
-
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.after(150, self._drain_logs)
@@ -75,7 +72,6 @@ class ArmandDesktop:
         style = ttk.Style(self.root)
         style.theme_use("clam")
         style.configure("TFrame", background=self.BG)
-        style.configure("Panel.TFrame", background=self.PANEL)
         style.configure("TLabel", background=self.BG, foreground=self.FG, font=("Segoe UI", 10))
         style.configure("Muted.TLabel", background=self.BG, foreground=self.MUTED, font=("Segoe UI", 9))
         style.configure("Title.TLabel", background=self.BG, foreground=self.FG, font=("Segoe UI Semibold", 21))
@@ -109,9 +105,11 @@ class ArmandDesktop:
         self.start_button.pack(side="left")
         self.stop_button = ttk.Button(controls, text="Остановить", style="Secondary.TButton", command=self._stop, state="disabled")
         self.stop_button.pack(side="left", padx=9)
-        ttk.Button(controls, text="Открыть веб-интерфейс", style="Secondary.TButton", command=self._open_web).pack(side="left", padx=0)
+        ttk.Button(controls, text="Открыть веб-интерфейс", style="Secondary.TButton", command=self._open_web).pack(side="left")
         ttk.Button(controls, text="Обновить музыку", style="Secondary.TButton", command=self._reload_music).pack(side="left", padx=9)
         ttk.Button(controls, text="Папка музыки", style="Secondary.TButton", command=self._open_music_folder).pack(side="left")
+        ttk.Button(controls, text="Создать ссылку", style="Secondary.TButton", command=self._create_share_link).pack(side="left", padx=9)
+        ttk.Button(controls, text="Остановить ссылку", style="Secondary.TButton", command=self._stop_share_link).pack(side="left")
         ttk.Button(controls, text="Копировать адрес", style="Secondary.TButton", command=self._copy_url).pack(side="right")
 
         log_header = ttk.Frame(outer)
@@ -125,7 +123,6 @@ class ArmandDesktop:
         self.log_text.configure(yscrollcommand=scrollbar.set)
         self.log_text.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-
         footer = ttk.Frame(outer)
         footer.pack(fill="x", pady=(10, 0))
         ttk.Label(footer, text="TTS powered by TeraTTSv2 by TeraSpace · Discord-токен задаётся локально через настройки среды.", style="Muted.TLabel").pack(side="left")
@@ -151,7 +148,7 @@ class ArmandDesktop:
             future.result()
             self.started = True
             self.status_var.set("Сервисы запущены")
-            self.detail_var.set(f"Локальная панель: http://{self.runtime.settings.host}:{self.runtime.settings.port}")
+            self.detail_var.set(f"Локальная защищённая панель: http://{self.runtime.settings.host}:{self.runtime.settings.port}")
             self.stop_button.configure(state="normal")
         except Exception as exc:
             self.status_var.set("Не удалось запустить приложение")
@@ -183,7 +180,7 @@ class ArmandDesktop:
         if not self.runtime:
             messagebox.showinfo("Веб-интерфейс", "Сначала запусти приложение.", parent=self.root)
             return
-        webbrowser.open(f"http://{self.runtime.settings.host}:{self.runtime.settings.port}")
+        webbrowser.open(self.runtime.access_url)
 
     def _reload_music(self) -> None:
         if not self.runtime:
@@ -218,13 +215,37 @@ class ArmandDesktop:
         self.root.clipboard_append(content)
         self.detail_var.set("Журнал скопирован в буфер обмена")
 
+    def _create_share_link(self) -> None:
+        if not self.runtime:
+            messagebox.showinfo("Публичная ссылка", "Сначала запусти приложение.", parent=self.root)
+            return
+        self.detail_var.set("Создаю временный защищённый туннель…")
+        future = asyncio.run_coroutine_threadsafe(self.runtime.create_share_link(), self.loop)
+        future.add_done_callback(lambda result: self.root.after(0, self._share_link_finished, result))
+
+    def _share_link_finished(self, future: Future) -> None:
+        try:
+            url = future.result()
+            self.root.clipboard_clear()
+            self.root.clipboard_append(url)
+            self.detail_var.set("Временная ссылка создана и скопирована. Она работает, пока приложение и туннель запущены.")
+        except Exception as exc:
+            self.detail_var.set(str(exc))
+            messagebox.showerror("Публичная ссылка", str(exc), parent=self.root)
+
+    def _stop_share_link(self) -> None:
+        if not self.runtime:
+            return
+        future = asyncio.run_coroutine_threadsafe(self.runtime.stop_share_link(), self.loop)
+        future.add_done_callback(lambda result: self.root.after(0, lambda: self.detail_var.set("Публичная ссылка остановлена.")))
+
     def _copy_url(self) -> None:
         if not self.runtime:
             return
-        address = f"http://{self.runtime.settings.host}:{self.runtime.settings.port}"
+        address = self.runtime.public_url if self.runtime.tunnel.running and self.runtime.public_url else self.runtime.access_url
         self.root.clipboard_clear()
         self.root.clipboard_append(address)
-        self.detail_var.set(f"Адрес скопирован: {address}")
+        self.detail_var.set("Адрес скопирован в буфер обмена")
 
     def _refresh_status(self) -> None:
         if self.started and self.runtime:
@@ -233,6 +254,7 @@ class ArmandDesktop:
             parts.append("Discord подключён" if state["discord_connected"] else "Discord не подключён")
             parts.append("TTS-модель найдена" if state["tts_model_available"] else "TTS-модель не установлена")
             parts.append("музыка готова" if state["music_available"] else "музыка не найдена")
+            parts.append("публичная ссылка активна" if state["share_link_active"] else "публичная ссылка не создана")
             self.detail_var.set(" · ".join(parts) + f" · http://{self.runtime.settings.host}:{self.runtime.settings.port}")
         self.root.after(1000, self._refresh_status)
 

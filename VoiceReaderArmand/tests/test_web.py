@@ -65,3 +65,26 @@ async def test_default_voice_style_is_used_when_client_omits_it():
         assert snapshot["items"][0]["voice_style"] == "eng_m4"
     finally:
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_personal_access_link_sets_http_only_cookie_and_protects_api():
+    client = TestClient(TestServer(create_app(SpeechQueue(), access_token="test-secret")))
+    await client.start_server()
+    try:
+        denied = await client.get("/api/status")
+        assert denied.status == 401
+        unlocked = await client.get("/?access=test-secret", allow_redirects=False)
+        assert unlocked.status == 302
+        assert "armand_session" in unlocked.cookies
+        allowed = await client.get("/api/status")
+        assert allowed.status == 200
+    finally:
+        await client.close()
+
+
+def test_cloudflare_quick_tunnel_url_parser():
+    from armand.web.tunnel import parse_quick_tunnel_url
+
+    assert parse_quick_tunnel_url("INF | https://quiet-cat.trycloudflare.com |") == "https://quiet-cat.trycloudflare.com"
+    assert parse_quick_tunnel_url("starting tunnel, waiting for connection") is None
