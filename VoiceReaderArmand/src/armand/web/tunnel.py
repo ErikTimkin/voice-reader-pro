@@ -58,9 +58,13 @@ class CloudflaredQuickTunnel:
             raise
 
     async def _read_output(self) -> None:
-        assert self.process is not None and self.process.stdout is not None
+        # Capture the subprocess locally. stop() clears self.process while this
+        # task may still be waking from readline(); dereferencing self.process
+        # after that would race with shutdown.
+        process = self.process
+        assert process is not None and process.stdout is not None
         while True:
-            raw = await self.process.stdout.readline()
+            raw = await process.stdout.readline()
             if not raw:
                 break
             line = raw.decode("utf-8", errors="replace").strip()
@@ -68,7 +72,7 @@ class CloudflaredQuickTunnel:
             url = parse_quick_tunnel_url(line)
             if url and self._url_future and not self._url_future.done():
                 self._url_future.set_result(url)
-        code = await self.process.wait()
+        code = await process.wait()
         if self._url_future and not self._url_future.done():
             detail = "\n".join(self._tail) or f"cloudflared завершился с кодом {code}"
             self._url_future.set_exception(RuntimeError(f"Не удалось получить публичную ссылку: {detail}"))
