@@ -17,6 +17,12 @@ def ensure_voice_audio_playing(
         return False
     if voice_client.is_playing() or voice_client.is_paused():
         return False
+    # is_playing() becomes False as soon as AudioPlayer.stop() is requested,
+    # before its thread has necessarily finished source.cleanup(). Wait until
+    # the old player thread exits so it cannot close a freshly restarted source.
+    player = getattr(voice_client, "_player", None)
+    if player is not None and player.is_alive():
+        return False
     audio_source.restart()
     voice_client.play(audio_source)
     return True

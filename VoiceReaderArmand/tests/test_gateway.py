@@ -21,6 +21,7 @@ class FakeVoiceClient:
         self.paused = False
         self.play_calls = 0
         self.last_source = None
+        self.player_alive = False
 
     def is_connected(self):
         return self.connected
@@ -39,6 +40,7 @@ class FakeVoiceClient:
         self.last_source = source
         self.play_calls += 1
         self.playing = True
+        self.player_alive = True
 
 
 def test_voice_audio_helper_restarts_source_after_player_ended():
@@ -60,6 +62,12 @@ def test_voice_audio_helper_restarts_source_after_player_ended():
     # After an AudioPlayer exits during a failed voice recovery, the same
     # connected VoiceClient and source instance can safely be re-used.
     voice_client.paused = False
+    voice_client.player_alive = True  # stop requested; player cleanup still running
+    assert ensure_voice_audio_playing(voice_client, source) is False
+    assert voice_client.play_calls == 1
+    assert source.restart_calls == 1
+
+    voice_client.player_alive = False  # old audio thread has completed cleanup
     assert ensure_voice_audio_playing(voice_client, source) is True
     assert voice_client.play_calls == 2
     assert source.restart_calls == 2
