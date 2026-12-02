@@ -62,7 +62,10 @@ class PCMFrameMixer:
             music_volume = self.music_volume
             speech_volume = self.speech_volume
             duck_ratio = self.duck_ratio
-        target_gain = music_volume * (duck_ratio if speech_active else 1.0)
+        # Background music is audible only while speech frames are being played.
+        # During speech it stays underneath the voice at the configured duck ratio;
+        # when speech ends it smoothly fades to silence.
+        target_gain = music_volume * duck_ratio if speech_active else 0.0
         smoothing = self.attack if target_gain < self._music_gain else self.release
         self._music_gain += (target_gain - self._music_gain) * smoothing
 
