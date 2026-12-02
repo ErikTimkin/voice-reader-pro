@@ -97,7 +97,8 @@ jobs:
             "style_ttl.npy",
             "style_dp.npy",
             "ffmpeg.exe",
-            "cloudflared.exe"
+            "cloudflared.exe",
+            "libopus-0.x64.dll"
           )
           foreach ($name in $required) {
             if (!$archive.Contains($name)) { throw "Embedded asset missing from EXE archive: $name" }

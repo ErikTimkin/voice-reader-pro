@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import io
 import subprocess
+import time
 import traceback
 import wave
 from contextlib import redirect_stderr, redirect_stdout
@@ -40,22 +42,40 @@ def run_packaged_smoke() -> None:
             raise FileNotFoundError(f"Bundled cloudflared not found: {cloudflared}")
         log(f"Bundle paths OK: model={settings.model_dir}, ffmpeg={ffmpeg}, cloudflared={cloudflared}")
 
-        # Confirm that the Discord voice fork and its DAVE/voice extras survived
-        # PyInstaller collection. This does not connect to a real Discord guild.
+        # Confirm that the Discord voice fork, Opus DLL, DAVE and credential
+        # backend survived PyInstaller collection. This still does not connect
+        # to a real Discord guild or validate live networking.
+        import discord
+        from discord import opus
         from discord.voice_state import has_dave
+        import importlib
 
         if not has_dave:
             raise RuntimeError("Discord DAVE voice support (davey) is missing from the packaged EXE")
-        import discord
-        log(f"Discord voice dependencies import OK: discord.py {discord.__version__}, DAVE enabled")
+        opus_encoder = opus.Encoder()
+        opus_packet = opus_encoder.encode(
+            bytes(PCMFrameMixer.FRAME_BYTES),
+            opus_encoder.SAMPLES_PER_FRAME,
+        )
+        if not opus_packet or not opus.is_loaded():
+            raise RuntimeError("discord.py could not load libopus or encode a PCM frame")
+        log(
+            f"Discord voice runtime OK: discord.py {discord.__version__}, "
+            f"DAVE enabled, Opus={opus.Encoder.get_opus_version()}, "
+            f"test packet={len(opus_packet)} bytes"
+        )
+        del opus_encoder
 
-        # Packaged GUI builds have no console. Redirect incidental stdout/stderr
-        # emitted by upstream model code into the diagnostic report.
-        with report_path.open("a", encoding="utf-8") as report, redirect_stdout(report), redirect_stderr(report):
+        keyring_windows = importlib.import_module("keyring.backends.Windows")
+        log(f"Windows Credential Manager backend import OK: {keyring_windows.__name__}")
+
+        # A windowed PyInstaller EXE has no console. Capture any incidental
+        # stdout/stderr from third-party model code while keeping the report.
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             tts = TeraTTS(settings.model_dir, log)
-            load_started = __import__("time").perf_counter()
+            load_started = time.perf_counter()
             tts.load()
-            model_load_seconds = __import__("time").perf_counter() - load_started
+            model_load_seconds = time.perf_counter() - load_started
             log(f"TeraTTSv2 model loaded from bundled assets in {model_load_seconds:.2f}s")
 
             phrases = {
@@ -64,9 +84,9 @@ def run_packaged_smoke() -> None:
             }
             for style, phrase in phrases.items():
                 target = output_dir / f"{style}.wav"
-                started = __import__("time").perf_counter()
+                started = time.perf_counter()
                 size_bytes, audio_seconds = tts.synthesize_to_wav(phrase, target, style)
-                elapsed = __import__("time").perf_counter() - started
+                elapsed = time.perf_counter() - started
                 with wave.open(str(target), "rb") as wav:
                     channels = wav.getnchannels()
                     width = wav.getsampwidth()
