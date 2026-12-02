@@ -14,6 +14,14 @@ class FakeSource(MixedAudioSource):
         self.restart_calls += 1
 
 
+class FakeAudioPlayer:
+    def __init__(self, owner):
+        self.owner = owner
+
+    def is_alive(self):
+        return self.owner.player_alive
+
+
 class FakeVoiceClient:
     def __init__(self):
         self.connected = True
@@ -22,6 +30,7 @@ class FakeVoiceClient:
         self.play_calls = 0
         self.last_source = None
         self.player_alive = False
+        self._player = FakeAudioPlayer(self)
 
     def is_connected(self):
         return self.connected
