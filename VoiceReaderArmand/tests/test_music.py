@@ -51,6 +51,8 @@ def test_start_is_idempotent_for_a_running_ffmpeg_process(tmp_path, monkeypatch)
     music.start()
 
     assert len(starts) == 1
+    command = starts[0][0][0]
+    assert "-re" not in command  # Discord's player controls the 20 ms cadence.
     music.stop()
     assert process.terminate_calls == 1
     assert process.wait_calls == 1

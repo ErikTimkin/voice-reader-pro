@@ -39,10 +39,13 @@ class FFmpegLoopingMusic:
             self._spawn()
 
     def _spawn(self) -> None:
+        # Discord's AudioPlayer already paces AudioSource.read() at 20 ms.
+        # FFmpeg must fill the pipe ahead of playback; adding -re here would
+        # rate-limit reads a second time and slow the Discord stream down.
         self._process = subprocess.Popen(
             [
                 self.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
-                "-stream_loop", "-1", "-re", "-i", str(self.path), "-vn",
+                "-stream_loop", "-1", "-i", str(self.path), "-vn",
                 "-f", "s16le", "-ar", "48000", "-ac", "2",
                 "-acodec", "pcm_s16le", "pipe:1",
             ],
