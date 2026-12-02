@@ -20,6 +20,8 @@ if CLOUDFLARED.is_file():
 hiddenimports = []
 for package in ("discord", "aiohttp", "onnxruntime", "num2words"):
     hiddenimports += collect_submodules(package)
+# Windows Credential Manager backend is loaded through keyring's entry points.
+hiddenimports += ["keyring.backends.Windows"]
 
 binaries = collect_dynamic_libs("onnxruntime")
 
