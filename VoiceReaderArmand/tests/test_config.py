@@ -30,6 +30,8 @@ def test_settings_loads_profile_defaults_and_keyring_token(tmp_path, monkeypatch
     )
     monkeypatch.setitem(sys.modules, "keyring", fake_keyring)
     monkeypatch.setattr(config, "user_config_dir", lambda: tmp_path / "VoiceReaderArmand")
+    local_app_data = tmp_path / "LocalAppData"
+    monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
     config.save_user_config(987654321, "ru_m5", "token-value")
     for key in ("ARMAND_DISCORD_TOKEN", "ARMAND_VOICE_CHANNEL_ID", "ARMAND_VOICE_STYLE", "ARMAND_MUSIC_FILE"):
         monkeypatch.delenv(key, raising=False)
@@ -38,7 +40,7 @@ def test_settings_loads_profile_defaults_and_keyring_token(tmp_path, monkeypatch
     assert settings.discord_token == "token-value"
     assert settings.voice_channel_id == 987654321
     assert settings.voice_style == "ru_m5"
-    assert settings.music_path == tmp_path / "music" / "background.mp3"
+    assert settings.music_path == local_app_data / "VoiceReaderArmand" / "music" / "background.mp3"
 
 
 
