@@ -195,7 +195,7 @@ class ArmandDesktop:
     def _music_reload_finished(self, future: Future) -> None:
         try:
             future.result()
-            self.detail_var.set("Фоновая музыка перезапущена из файла music/background.mp3")
+            self.detail_var.set(f"Фоновая музыка перезапущена: {self.runtime.settings.music_path}")
         except Exception as exc:
             messagebox.showerror("Ошибка музыки", str(exc), parent=self.root)
 

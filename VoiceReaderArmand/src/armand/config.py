@@ -23,6 +23,19 @@ def user_config_dir() -> Path:
     return base / "VoiceReaderArmand"
 
 
+def user_data_dir() -> Path:
+    """Return a per-user writable directory for music and generated audio."""
+    if os.name == "nt" or os.getenv("LOCALAPPDATA"):
+        base = Path(
+            os.getenv("LOCALAPPDATA")
+            or os.getenv("APPDATA")
+            or Path.home() / "AppData" / "Local"
+        )
+    else:
+        base = Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "VoiceReaderArmand"
+
+
 def _profile_path() -> Path:
     return user_config_dir() / "settings.json"
 
@@ -92,7 +105,7 @@ class Settings:
         style = os.getenv("ARMAND_VOICE_STYLE", "").strip() or profile.get("voice_style", "ru_m5")
         if style not in {"ru_m5", "eng_m4"}:
             raise ValueError("ARMAND_VOICE_STYLE or saved voice_style must be ru_m5 or eng_m4")
-        music_default = profile.get("music_path") or str(root / "music" / "background.mp3")
+        music_default = profile.get("music_path") or str(user_data_dir() / "music" / "background.mp3")
         music = Path(os.getenv("ARMAND_MUSIC_FILE", music_default))
         bundle_root = Path(getattr(sys, "_MEIPASS", root))
         bundled_ffmpeg = bundle_root / "bin" / "ffmpeg.exe"
@@ -116,6 +129,11 @@ class Settings:
             speech_volume=float(os.getenv("ARMAND_SPEECH_VOLUME", "1.0")),
             duck_ratio=float(os.getenv("ARMAND_DUCK_RATIO", "0.22")),
         )
+
+    @property
+    def data_dir(self) -> Path:
+        """Writable per-user storage; never place mutable data in PyInstaller _MEIPASS."""
+        return user_data_dir()
 
     @property
     def model_dir(self) -> Path:

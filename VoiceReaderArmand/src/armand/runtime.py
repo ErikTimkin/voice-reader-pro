@@ -120,7 +120,7 @@ class ArmandRuntime:
                 self.tts,
                 self.audio_source,
                 self.settings.ffmpeg_path,
-                self.settings.app_dir / "data" / "generated",
+                self.settings.data_dir / "generated",
                 self.log,
             )
             self.worker_task = asyncio.create_task(worker.run(), name="armand-speech-worker")
