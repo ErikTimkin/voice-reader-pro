@@ -49,6 +49,10 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path bin/opus-smoke.ogg))
           if ([System.Text.Encoding]::ASCII.GetString($bytes[0..3]) -ne "OggS") { throw "Invalid Opus Ogg header" }
           Remove-Item bin/opus-smoke.ogg -Force
+      - name: Smoke-test real FFmpeg looping PCM music
+        env:
+          PYTHONPATH: src
+        run: python tools/smoke_test_audio.py --ffmpeg bin/ffmpeg.exe
       - name: Download SHA256-pinned Cloudflare Quick Tunnel binary
         run: python tools/prepare_cloudflared.py
       - name: Verify Cloudflare Quick Tunnel binary
