@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import tempfile
+import time
+import wave
+from pathlib import Path
+
+from armand.tts.tera import TeraTTS
+
+
+def main() -> None:
+    model_dir = Path("voices") / "teratts"
+    if not (model_dir / "teratts.py").is_file():
+        raise FileNotFoundError(f"TeraTTSv2 model not found: {model_dir}")
+
+    phrases = {
+        "ru_m5": "Привет! Это проверка русского голоса Voice Reader Armand.",
+        "eng_m4": "Проверка второго голосового профиля Voice Reader Armand.",
+    }
+    tts = TeraTTS(model_dir)
+    try:
+        with tempfile.TemporaryDirectory(prefix="armand-tts-smoke-") as temp_dir:
+            for style, phrase in phrases.items():
+                target = Path(temp_dir) / f"{style}.wav"
+                started = time.perf_counter()
+                size_bytes, audio_seconds = tts.synthesize_to_wav(phrase, target, style)
+                elapsed = time.perf_counter() - started
+
+                with wave.open(str(target), "rb") as wav:
+                    channels = wav.getnchannels()
+                    sample_width = wav.getsampwidth()
+                    sample_rate = wav.getframerate()
+                    frame_count = wav.getnframes()
+
+                if channels != 1 or sample_width != 2 or sample_rate != TeraTTS.SAMPLE_RATE:
+                    raise RuntimeError(
+                        f"{style}: unexpected WAV format: "
+                        f"{channels} ch, {sample_width * 8} bit, {sample_rate} Hz"
+                    )
+                if frame_count <= 0 or size_bytes <= 44 or audio_seconds <= 0:
+                    raise RuntimeError(f"{style}: TeraTTSv2 generated an empty WAV")
+
+                duration_from_wav = frame_count / sample_rate
+                if abs(duration_from_wav - audio_seconds) > 0.05:
+                    raise RuntimeError(f"{style}: WAV duration metadata does not match the generated audio")
+
+                real_time_factor = elapsed / audio_seconds
+                print(
+                    f"{style}: WAV OK, {size_bytes} bytes, "
+                    f"audio={audio_seconds:.2f}s, inference={elapsed:.2f}s, "
+                    f"RTF={real_time_factor:.2f}",
+                    flush=True,
+                )
+    finally:
+        tts.unload()
+
+
+if __name__ == "__main__":
+    main()

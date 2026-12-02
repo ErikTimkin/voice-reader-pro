@@ -57,6 +57,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cloudflared failed its version check" }
       - name: Download and verify offline TeraTTSv2 model
         run: python tools/prepare_voices.py --voices-dir voices
+      - name: Smoke-test real offline TeraTTSv2 inference
+        env:
+          PYTHONPATH: src
+        run: python tools/smoke_test_tts.py
       - name: Build standalone Windows EXE
         run: pyinstaller --noconfirm --clean build/windows.spec
       - name: Smoke-test packaged app and embedded assets
@@ -68,7 +72,7 @@ jobs:
           if ($exeSize -lt 1MB) { throw "EXE launcher is unexpectedly small: $exeSize bytes" }
 
           # This is a one-file build: bundled model files and helper executables
-          # are embedded in the EXE and extracted to _MEIPASS at runtime.
+          # are embedded and extracted to _MEIPASS at runtime.
           pyi-archive_viewer -l $exe > dist/archive-contents.txt
           if ($LASTEXITCODE -ne 0) { throw "Could not inspect PyInstaller archive" }
           $archive = Get-Content dist/archive-contents.txt -Raw
