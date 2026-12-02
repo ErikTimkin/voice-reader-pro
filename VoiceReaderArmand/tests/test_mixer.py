@@ -30,9 +30,10 @@ def test_speech_ducks_music_without_cutting_it_off():
 
 
 def test_music_fades_out_smoothly_after_speech():
-    mixer = PCMFrameMixer(music_volume=0.5, duck_ratio=0.2, attack=1.0, release=0.25)
+    mixer = PCMFrameMixer(music_volume=0.5, duck_ratio=0.2, attack=0.35, release=0.25)
     music = constant_frame(1000)
-    mixer.mix(music, constant_frame(1000))
+    for _ in range(20):
+        mixer.mix(music, constant_frame(1000))
     ducked = mixer.current_music_gain
     out = mixer.mix(music, None)
     assert 0 < mixer.current_music_gain < ducked
