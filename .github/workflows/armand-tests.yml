@@ -1,0 +1,28 @@
+name: Voice Reader Armand tests
+
+on:
+  push:
+    branches: [feature/voice-reader-armand]
+    paths:
+      - "VoiceReaderArmand/**"
+      - ".github/workflows/armand-tests.yml"
+  pull_request:
+    paths:
+      - "VoiceReaderArmand/**"
+      - ".github/workflows/armand-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install test dependencies
+        run: python -m pip install pytest pytest-asyncio aiohttp
+      - name: Run Armand tests
+        env:
+          PYTHONPATH: VoiceReaderArmand/src
+        run: python -m pytest -q VoiceReaderArmand/tests
