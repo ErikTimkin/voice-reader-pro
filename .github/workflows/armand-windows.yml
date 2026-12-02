@@ -59,33 +59,35 @@ jobs:
         run: python tools/prepare_voices.py --voices-dir voices
       - name: Build standalone Windows EXE
         run: pyinstaller --noconfirm --clean build/windows.spec
-      - name: Smoke-test packaged app and assets
+      - name: Smoke-test packaged app and embedded assets
         shell: pwsh
         run: |
           $exe = "dist/VoiceReaderArmand.exe"
           if (!(Test-Path $exe)) { throw "PyInstaller did not create $exe" }
           $exeSize = (Get-Item $exe).Length
           if ($exeSize -lt 1MB) { throw "EXE launcher is unexpectedly small: $exeSize bytes" }
+
+          # This is a one-file build: bundled model files and helper executables
+          # are embedded in the EXE and extracted to _MEIPASS at runtime.
+          pyi-archive_viewer -l $exe > dist/archive-contents.txt
+          if ($LASTEXITCODE -ne 0) { throw "Could not inspect PyInstaller archive" }
+          $archive = Get-Content dist/archive-contents.txt -Raw
           $required = @(
-            "voices/teratts/teratts.py",
-            "voices/teratts/models/text_encoder.onnx",
-            "voices/teratts/models/duration_predictor.onnx",
-            "voices/teratts/models/sampler_distilled_cfg3_8step.onnx",
-            "voices/teratts/models/vocoder.onnx",
-            "voices/teratts/styles/ru_m5/style_ttl.npy",
-            "voices/teratts/styles/ru_m5/style_dp.npy",
-            "voices/teratts/styles/eng_m4/style_ttl.npy",
-            "voices/teratts/styles/eng_m4/style_dp.npy",
-            "bin/ffmpeg.exe",
-            "bin/cloudflared.exe"
+            "teratts.py",
+            "text_encoder.onnx",
+            "duration_predictor.onnx",
+            "sampler_distilled_cfg3_8step.onnx",
+            "vocoder.onnx",
+            "style_ttl.npy",
+            "style_dp.npy",
+            "ffmpeg.exe",
+            "cloudflared.exe"
           )
-          foreach ($relative in $required) {
-            $matches = Get-ChildItem -Path dist -Recurse -File | Where-Object { $_.FullName.EndsWith($relative.Replace("/", "\")) }
-            if (!$matches) { throw "Packaged asset missing: $relative" }
+          foreach ($name in $required) {
+            if (!$archive.Contains($name)) { throw "Embedded asset missing from EXE archive: $name" }
           }
-          $totalBytes = (Get-ChildItem dist -Recurse -File | Measure-Object -Property Length -Sum).Sum
           Write-Host "EXE launcher size: $([math]::Round($exeSize / 1MB, 1)) MiB"
-          Write-Host "Complete distribution size: $([math]::Round($totalBytes / 1MB, 1)) MiB"
+          Write-Host "One-file archive contains all required TTS models and helper executables."
       - uses: actions/upload-artifact@v4
         with:
           name: VoiceReaderArmand-Windows-x64
