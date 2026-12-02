@@ -91,21 +91,50 @@ def test_cloudflare_quick_tunnel_url_parser():
 
 
 @pytest.mark.asyncio
-async def test_cloudflared_tunnel_can_start_and_stop_without_reader_race(tmp_path):
-    import sys
+async def test_cloudflared_tunnel_can_start_and_stop_without_reader_race(monkeypatch):
+    import asyncio
 
+    import armand.web.tunnel as tunnel_module
     from armand.web.tunnel import CloudflaredQuickTunnel
 
-    executable = tmp_path / "fake-cloudflared"
-    executable.write_text(
-        f"#!{sys.executable}\n"
-        "import signal, sys\n"
-        "print('INF | https://quiet-cat.trycloudflare.com |', flush=True)\n"
-        "signal.pause()\n",
-        encoding="utf-8",
-    )
-    executable.chmod(0o755)
-    tunnel = CloudflaredQuickTunnel(str(executable))
+    class FakeStdout:
+        def __init__(self):
+            self.finished = asyncio.Event()
+            self.sent_line = False
+
+        async def readline(self):
+            if not self.sent_line:
+                self.sent_line = True
+                return b"INF | https://quiet-cat.trycloudflare.com |\n"
+            await self.finished.wait()
+            return b""
+
+    class FakeProcess:
+        def __init__(self):
+            self.returncode = None
+            self.stdout = FakeStdout()
+
+        def terminate(self):
+            self.returncode = -15
+            self.stdout.finished.set()
+
+        def kill(self):
+            self.terminate()
+
+        async def wait(self):
+            await self.stdout.finished.wait()
+            return self.returncode
+
+    process = FakeProcess()
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        assert args[0] == "fake-cloudflared"
+        return process
+
+    monkeypatch.setattr(tunnel_module.shutil, "which", lambda _: "fake-cloudflared")
+    monkeypatch.setattr(tunnel_module.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    tunnel = CloudflaredQuickTunnel("fake-cloudflared")
     url = await tunnel.start("http://127.0.0.1:8765", timeout=3)
     assert url == "https://quiet-cat.trycloudflare.com"
     assert tunnel.running
