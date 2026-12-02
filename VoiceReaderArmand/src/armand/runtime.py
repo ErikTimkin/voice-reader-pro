@@ -38,6 +38,8 @@ class ArmandRuntime:
         self.gateway: DiscordGateway | None = None
         self.worker_task: asyncio.Task | None = None
         self.runner: web.AppRunner | None = None
+        self._start_attempted = False
+        self._stopped = False
 
     @property
     def access_url(self) -> str:
@@ -68,37 +70,67 @@ class ArmandRuntime:
         }
 
     async def start(self) -> None:
-        if self.music:
-            self.music.start()
-            self.log.info("Фоновая музыка запущена: %s", self.settings.music_path)
-        app = create_app(
-            self.queue, self.status, self.update_audio, self.reload_music,
-            self.settings.voice_style, self.web_access_token,
-        )
-        self.runner = web.AppRunner(app, access_log=None)
-        await self.runner.setup()
-        site = web.TCPSite(self.runner, self.settings.host, self.settings.port)
-        await site.start()
-        self.log.info("Локальный веб-интерфейс запущен на http://%s:%s (секрет не выводится)", self.settings.host, self.settings.port)
-
-        if not self.settings.discord_token or not self.settings.voice_channel_id:
-            self.log.warning("Discord не настроен: задайте ARMAND_DISCORD_TOKEN и ARMAND_VOICE_CHANNEL_ID")
-            return
-        self.gateway = DiscordGateway(self.settings.discord_token, self.settings.voice_channel_id, self.audio_source, self.log)
+        if self._start_attempted or self._stopped:
+            raise RuntimeError("Экземпляр ArmandRuntime можно запустить только один раз; создай новый экземпляр")
+        self._start_attempted = True
         try:
-            await self.gateway.start()
-        except Exception:
-            self.log.exception("Discord не подключился; веб-интерфейс оставлен доступным, очередь не будет озвучиваться")
-            return
-        worker = SpeechWorker(
-            self.queue,
-            self.tts,
-            self.audio_source,
-            self.settings.ffmpeg_path,
-            self.settings.app_dir / "data" / "generated",
-            self.log,
-        )
-        self.worker_task = asyncio.create_task(worker.run(), name="armand-speech-worker")
+            if self.music:
+                self.music.start()
+                self.log.info("Фоновая музыка запущена: %s", self.settings.music_path)
+            app = create_app(
+                self.queue, self.status, self.update_audio, self.reload_music,
+                self.settings.voice_style, self.web_access_token,
+            )
+            self.runner = web.AppRunner(app, access_log=None)
+            await self.runner.setup()
+            site = web.TCPSite(self.runner, self.settings.host, self.settings.port)
+            await site.start()
+            self.log.info(
+                "Локальный веб-интерфейс запущен на http://%s:%s (секрет не выводится)",
+                self.settings.host,
+                self.settings.port,
+            )
+
+            if not self.settings.discord_token or not self.settings.voice_channel_id:
+                self.log.warning("Discord не настроен: задайте ARMAND_DISCORD_TOKEN и ARMAND_VOICE_CHANNEL_ID")
+                return
+
+            self.gateway = DiscordGateway(
+                self.settings.discord_token,
+                self.settings.voice_channel_id,
+                self.audio_source,
+                self.log,
+            )
+            try:
+                await self.gateway.start()
+            except Exception:
+                failed_gateway, self.gateway = self.gateway, None
+                if failed_gateway is not None:
+                    try:
+                        await failed_gateway.stop()
+                    except Exception:
+                        self.log.exception("Ошибка при очистке неудачного Discord-подключения")
+                self.log.exception(
+                    "Discord не подключился; веб-интерфейс оставлен доступным, очередь не будет озвучиваться"
+                )
+                return
+
+            worker = SpeechWorker(
+                self.queue,
+                self.tts,
+                self.audio_source,
+                self.settings.ffmpeg_path,
+                self.settings.app_dir / "data" / "generated",
+                self.log,
+            )
+            self.worker_task = asyncio.create_task(worker.run(), name="armand-speech-worker")
+        except BaseException:
+            self.log.exception("Ошибка запуска Armand; очищаю частично запущенные сервисы")
+            try:
+                await self.stop()
+            except Exception:
+                self.log.exception("Не удалось полностью очистить ресурсы после ошибки запуска")
+            raise
 
     def update_audio(self, values: dict[str, float]) -> None:
         self.mixer.update_levels(values["music_volume"], values["speech_volume"], values["duck_ratio"])
@@ -111,17 +143,42 @@ class ArmandRuntime:
         self.log.info("Фоновая музыка перезапущена: %s", self.settings.music_path)
 
     async def stop(self) -> None:
-        await self.stop_share_link()
-        if self.worker_task:
-            self.worker_task.cancel()
-            await asyncio.gather(self.worker_task, return_exceptions=True)
-            self.worker_task = None
-        if self.gateway:
-            await self.gateway.stop()
-            self.gateway = None
-        self.audio_source.cleanup()
-        if self.runner:
-            await self.runner.cleanup()
-            self.runner = None
-        await asyncio.to_thread(self.tts.unload)
+        if self._stopped:
+            return
+        self._stopped = True
+
+        try:
+            await self.stop_share_link()
+        except Exception:
+            self.log.exception("Не удалось остановить публичную ссылку")
+
+        worker, self.worker_task = self.worker_task, None
+        if worker:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+
+        gateway, self.gateway = self.gateway, None
+        if gateway:
+            try:
+                await gateway.stop()
+            except Exception:
+                self.log.exception("Не удалось корректно остановить Discord-клиент")
+
+        try:
+            self.audio_source.cleanup()
+        except Exception:
+            self.log.exception("Не удалось корректно остановить аудиосистему")
+
+        runner, self.runner = self.runner, None
+        if runner:
+            try:
+                await runner.cleanup()
+            except Exception:
+                self.log.exception("Не удалось корректно остановить веб-сервер")
+
+        try:
+            await asyncio.to_thread(self.tts.unload)
+        except Exception:
+            self.log.exception("Не удалось полностью освободить TTS-модель")
+
         self.log.info("Voice Reader Armand остановлен")

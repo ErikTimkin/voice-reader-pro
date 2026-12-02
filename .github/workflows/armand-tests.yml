@@ -20,9 +20,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install test dependencies
-        run: python -m pip install pytest pytest-asyncio aiohttp
+          cache-dependency-path: VoiceReaderArmand/pyproject.toml
+      - name: Install Armand and test dependencies
+        working-directory: VoiceReaderArmand
+        run: python -m pip install -e ".[test]"
       - name: Run Armand tests
+        working-directory: VoiceReaderArmand
         env:
-          PYTHONPATH: VoiceReaderArmand/src
-        run: python -m pytest -q VoiceReaderArmand/tests
+          PYTHONPATH: src
+        run: python -m pytest -q tests
